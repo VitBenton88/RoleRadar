@@ -1,0 +1,66 @@
+import type { Db } from "@/lib/db/client";
+import { classifyLocation, type LocClass } from "@/lib/location";
+import { listCompanies, markCompanyChecked } from "@/lib/repo/companies";
+import { upsertJobs } from "@/lib/repo/jobs";
+import { recordRun, type RunResult } from "@/lib/repo/runs";
+import type { BoardSource, CompanySource, FetchFn } from "@/lib/sources/types";
+import { isRelevantTitle } from "@/lib/titles";
+import type { NormalizedJob } from "./normalize";
+
+export type { RunResult };
+
+export type IngestOptions = { concurrency?: number; fetchFn?: FetchFn; now?: number };
+
+export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: LocClass })[] {
+  return jobs.flatMap((j) => {
+    if (!isRelevantTitle(j.title)) return [];
+    const locClass = classifyLocation(j.locationText, j.remote);
+    return locClass === "reject" ? [] : [{ ...j, locClass }];
+  });
+}
+
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Poll every active company on one ATS. A failing company is logged and skipped. */
+export async function ingestCompanySource(db: Db, src: CompanySource, opts: IngestOptions = {}): Promise<RunResult> {
+  const startedAt = opts.now ?? Date.now();
+  const result: RunResult = { source: src.name, fetched: 0, kept: 0, errors: [] };
+  const queue = await listCompanies(db, { ats: src.name, status: "active" });
+
+  const worker = async () => {
+    for (let c = queue.shift(); c; c = queue.shift()) {
+      try {
+        const jobs = await src.fetchCompany(c.slug, c.name, opts.fetchFn);
+        const kept = filterJobs(jobs).map((j) => ({ ...j, companyId: c!.id }));
+        await upsertJobs(db, kept, opts.now);
+        result.fetched += jobs.length;
+        result.kept += kept.length;
+        await markCompanyChecked(db, c.id, opts.now ?? Date.now(), kept.length > 0);
+      } catch (err) {
+        const msg = message(err);
+        result.errors.push(msg.startsWith(`${c.slug}:`) ? msg : `${c.slug}: ${msg}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: opts.concurrency ?? 5 }, worker));
+
+  await recordRun(db, result, startedAt, opts.now ?? Date.now());
+  return result;
+}
+
+/** Poll a cross-company board. A failure is logged in the run, never thrown. */
+export async function ingestBoardSource(db: Db, src: BoardSource, opts: IngestOptions = {}): Promise<RunResult> {
+  const startedAt = opts.now ?? Date.now();
+  const result: RunResult = { source: src.name, fetched: 0, kept: 0, errors: [] };
+  try {
+    const jobs = await src.fetchAll(opts.fetchFn);
+    const kept = filterJobs(jobs);
+    await upsertJobs(db, kept, opts.now);
+    result.fetched = jobs.length;
+    result.kept = kept.length;
+  } catch (err) {
+    result.errors.push(message(err));
+  }
+  await recordRun(db, result, startedAt, opts.now ?? Date.now());
+  return result;
+}

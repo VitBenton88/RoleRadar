@@ -41,7 +41,24 @@ describe("classifyLocation", () => {
     ["New York, NY; REMOTE", undefined, "remote_us"],
     ["Miami, FL; ONSITE", undefined, "south_florida"],
     ["REMOTE (CET)", undefined, "reject"],
-    ["REMOTE (US, Canada)", undefined, "remote_us"], // remote flag alone may be worldwide; let the LLM decide
+    ["REMOTE (US, Canada)", undefined, "remote_us"],
+    // live Greenhouse shapes: an onsite place outside the tri-county area is a reject
+    ["Dublin", undefined, "reject"],
+    ["Mountain View, California", undefined, "reject"],
+    ["Tokyo, Japan", undefined, "reject"],
+    ["Riyadh, Saudi Arabia", undefined, "reject"],
+    ["New York, New York, United States; San Francisco, California, United States", undefined, "reject"],
+    ["San Francisco, CA • New York, NY • United States", undefined, "reject"],
+    ["N/A", undefined, "unknown"],
+    ["United States (Remote)", undefined, "remote_us"],
+    ["Remote US", undefined, "remote_us"],
+    ["Hybrid", undefined, "unknown"],
+    ["Miami, Oklahoma", undefined, "reject"],
+    // remote + a place we can't confirm as US → let the LLM decide
+    ["Sweden (Remote)", undefined, "unknown"],
+    ["Remote - Austin, TX", undefined, "remote_us"],
+    ["Remote - Texas", undefined, "remote_us"],
+    ["Remote, Fully remote", undefined, "remote_us"], // remote flag alone may be worldwide; let the LLM decide
   ] as const)("%j (remote=%s) → %s", (text, remote, expected) => {
     expect(classifyLocation(text, remote)).toBe(expected);
   });
