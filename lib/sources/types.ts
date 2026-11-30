@@ -13,6 +13,8 @@ export interface CompanySource {
 export interface BoardSource {
   name: string;
   fetchAll(fetchFn?: FetchFn): Promise<NormalizedJob[]>;
+  /** Extra facts for the run's activity entry, e.g. "172 requests left this month". */
+  notes?(): Promise<string[]>;
 }
 
 export class SourceError extends Error {

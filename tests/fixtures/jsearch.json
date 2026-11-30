@@ -1,0 +1,91 @@
+{
+ "status": "OK",
+ "request_id": "fixture",
+ "parameters": {
+  "query": "frontend developer",
+  "num_pages": 1,
+  "date_posted": "week",
+  "work_from_home": true,
+  "country": "us",
+  "language": "en"
+ },
+ "data": {
+  "jobs": [
+   {
+    "job_id": "NjVTNWI3UEZaeXY4dGVJWUFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZV3RzZUhwNlRXUTFPRTFTTTNGWE1sSm9RbFZpYjNSblVrNUhOVEZOTTFkTWVsUTJUR2xWU1hwSU5IUmFla3RtVDFjeFNEbDZSRXBRVTNZNVpsRTVTaTFuVGpWbFQzTkdZVmRVUm5GME9GVnFTVGxvWkY5MU9HWkliVXB0ZVhoMGJsTjNTM016WkVrd2NreEtRbmxMTW5aUVpGRkhVVUpSZDNvME5rWklhSHBsUXkxR1FXd1NGMEpNVFU1aE5XRjVUVFpUWkhObFRWQjFPRzVoZDFGUkdpSkJTRTR3UlRkSGNVVmpTMDF6WmtFMVdHNXRNMVZTZWtWSFVsSTNOR0ZUTFRKQjpkMThkN2RkMw",
+    "job_title": "Remote Senior Frontend Developer (React/Next.js, FinTech)",
+    "employer_name": "Steppe Engineering",
+    "job_publisher": "JobLeads",
+    "job_apply_link": "https://www.jobleads.com/us/job/remote-senior-frontend-developer-react-next-js-fintech--united-states--e0e29bd6362602141f7251d5bed56a98a",
+    "job_apply_is_direct": false,
+    "apply_options": [
+     {
+      "apply_link": "https://www.jobleads.com/us/job/remote-senior-frontend-developer-react-next-js-fintech--united-states--e0e29bd6362602141f7251d5bed56a98a",
+      "is_direct": false,
+      "publisher": "JobLeads"
+     }
+    ],
+    "job_description": "Steppe Engineering is seeking an experienced frontend developer to build fintech and Web3 web applications. This full-time role offers remote work or a base in Odesa, and focuses on React-based frameworks, Next.js, and TypeScript.\n\nYou will develop and maintain user-facing apps, contribute to fintec",
+    "job_is_remote": true,
+    "job_posted_at_timestamp": 1795651200,
+    "job_posted_at_datetime_utc": "2026-11-26T00:00:00.000Z",
+    "job_location": "Anywhere",
+    "job_city": null,
+    "job_state": null,
+    "job_country": null
+   },
+   {
+    "job_id": "d2RmQ3R1WEJUelR4VlpKMUFBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZVjloVjJkeVp5MXRWV1JYU0U1dFdrbGlZbTlZTFVZelgzZE1kbmRtWDJzNE5IVlhZbWxxVTBoSU1ESXljVVEwUkhSNVZqSkRjMHBwWnpKbU1UaHNVV0pZUldrdGVqWkJjMU56ZUMxblJFbERhMVJ4UW14Q1dsVjJRbWRHY1hOQ2NYWkxjR3RsY0RWVGFra3dZbmRRUVRGT1l6TTFSRXh6UzJ0aVpGVnRWMVJKU0ZsUlRuRVNGMEpNVFU1aE5XRjVUVFpUWkhObFRWQjFPRzVoZDFGUkdpSkJTRTR3UlRkRlFrTTJhM1ZNVURWSFkzRTJXR3cwVUhwWU16bHlVRjh6VlVSbjo2NGY0NDE2ZQ",
+    "job_title": "Frontend / UI Engineer - Remote",
+    "employer_name": "YO AI Labs",
+    "job_publisher": "LinkedIn",
+    "job_apply_link": "https://www.linkedin.com/jobs/view/frontend-ui-engineer-remote-at-yo-ai-labs-4495044190",
+    "job_apply_is_direct": false,
+    "apply_options": [
+     {
+      "apply_link": "https://www.linkedin.com/jobs/view/frontend-ui-engineer-remote-at-yo-ai-labs-4495044190",
+      "is_direct": false,
+      "publisher": "LinkedIn"
+     },
+     {
+      "apply_link": "https://job-boards.greenhouse.io/yoailabs/jobs/4455",
+      "is_direct": true,
+      "publisher": "Greenhouse"
+     }
+    ],
+    "job_description": "Job Description: Frontend / UI Engineer\n\nRole Type: Contractor\n\nLocation: Remote\n\nAbout The Role\n\nWe are seeking experienced Frontend / UI Engineers to create and evaluate challenging coding tasks based on visual references such as screenshots, UI mockups, diagrams, and screen recordings. You will u",
+    "job_is_remote": true,
+    "job_posted_at_timestamp": 1795651200,
+    "job_posted_at_datetime_utc": "2026-11-26T00:00:00.000Z",
+    "job_location": "Anywhere",
+    "job_city": null,
+    "job_state": null,
+    "job_country": null
+   },
+   {
+    "job_id": "aEtDeDRyZkM2bUtScm55c0FBQUFBQT09OkVzd0JDb3dCUVVSRVlsZGxZV0ZmTUhKUGFXeEpORVJTVXpSdFQwWnZNbUphYUdkcFpsZHJTR0ZZTW1odWVFRk9UaTFxYm1wcGMwaEljWE5SY0dGNWRHdGZlVFJ2UzNKNlMyUnpNMXBZVGt0dU9ITjBPWEZCUjBnelMyeDNaV1EyVTNaTWFtZDBUbGhPVFY4NWExOXRibFZRTlhCR1puWk1kRVU0WTJOUFFtNDRVV3B5WVZRMFprNVFVbXMxZDJ3M1RWUVNGMEpNVFU1aE5XRjVUVFpUWkhObFRWQjFPRzVoZDFGUkdpSkJTRTR3UlRkR1N6QjVValZZUm1GMlQxWjBWM0J2UzNGalpVSnVWVXBIYXpsbjoxOTlkMTE5Nw",
+    "job_title": "Frontend Engineer (part-time work from home) - AI Trainer",
+    "employer_name": "DataAnnotation",
+    "job_publisher": "Monster",
+    "job_apply_link": "https://www.monster.com/job-openings/frontend-engineer-part-time-work-from-home-ai-trainer-fort-washington-pa--6f304ff0-31e6-4705-a584-5c6222a22b43",
+    "job_apply_is_direct": false,
+    "apply_options": [
+     {
+      "apply_link": "https://www.monster.com/job-openings/frontend-engineer-part-time-work-from-home-ai-trainer-fort-washington-pa--6f304ff0-31e6-4705-a584-5c6222a22b43",
+      "is_direct": false,
+      "publisher": "Monster"
+     }
+    ],
+    "job_description": "Job Description\n\nAbout the Role:\n\nWe are looking for existing software engineers and developers to help advance AI development. As a member of DataAnnotation's Software Engineering team, you'll be part of a growing community of over 100,000 professionals, including front-end, back-end, full-stack, m",
+    "job_is_remote": true,
+    "job_posted_at_timestamp": 1795478400,
+    "job_posted_at_datetime_utc": "2026-11-24T00:00:00.000Z",
+    "job_location": "Anywhere",
+    "job_city": null,
+    "job_state": null,
+    "job_country": null
+   }
+  ],
+  "cursor": null
+ }
+}

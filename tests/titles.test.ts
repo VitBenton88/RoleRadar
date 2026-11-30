@@ -26,6 +26,9 @@ describe("isRelevantTitle", () => {
     ["QA Engineer, Web", false],
     ["Head of Frontend", false],
     ["Software Engineer", false],
+    ["Vue Developer", true],
+    ["Senior Vue.js Engineer", true],
+    ["Software Engineer (Vue/Nuxt)", true],
   ] as const)("%s → %s", (title, expected) => {
     expect(isRelevantTitle(title)).toBe(expected);
   });

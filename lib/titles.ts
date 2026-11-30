@@ -1,4 +1,4 @@
-const DIRECT = /front[\s-]?end|full[\s-]?stack|\breact\b|\bui\s+(?:engineer|developer)|\bweb\s+(?:developer|engineer)/;
+const DIRECT = /front[\s-]?end|full[\s-]?stack|\breact\b|\bvue(?:\.?js)?\b|\bui\s+(?:engineer|developer)|\bweb\s+(?:developer|engineer)/;
 const ROLE = /\b(?:engineer|developer)\b/;
 const AREA = /\b(?:web|ui|frontend)\b/;
 const EXCLUDE =

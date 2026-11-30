@@ -14,6 +14,9 @@ export function describeRun(r: RunResult): NewEvent[] {
     `${n(r.kept)} matched`,
     `${n(r.inserted)} new`,
     r.closed > 0 && `${n(r.closed)} closed`,
+    r.discovered?.length &&
+      `${r.discovered.length} ${r.discovered.length === 1 ? "company" : "companies"} added (${r.discovered.join(", ")})`,
+    ...(r.notes ?? []),
   ].filter(Boolean);
   const out: NewEvent[] = [
     { kind: "run", level: r.errors.length ? "warn" : "info", source: r.source, message: parts.join(" · ") },

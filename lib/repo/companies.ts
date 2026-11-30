@@ -5,12 +5,12 @@ import { companies, type AtsName, type Company } from "@/lib/db/schema";
 export type SeedCompany = { name: string; ats: AtsName; slug: string };
 
 /** Insert-or-ignore; returns how many were new. */
-export async function seedCompanies(db: Db, list: SeedCompany[]): Promise<number> {
+export async function seedCompanies(db: Db, list: SeedCompany[], via = "seed"): Promise<number> {
   let added = 0;
   for (const c of list) {
     const res = await db
       .insert(companies)
-      .values({ ...c, discoveredVia: "seed" })
+      .values({ ...c, discoveredVia: via })
       .onConflictDoNothing({ target: [companies.ats, companies.slug] });
     added += res.rowsAffected;
   }

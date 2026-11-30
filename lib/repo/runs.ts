@@ -13,6 +13,10 @@ export type RunResult = {
   errors: string[];
   /** Company-board sources: how many companies were checked. */
   companies?: number;
+  /** Companies newly added to the watchlist from this run's apply links. */
+  discovered?: string[];
+  /** Extra facts to show in the activity log. */
+  notes?: string[];
 };
 
 const MAX_ERROR = 2000;

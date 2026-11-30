@@ -1,5 +1,6 @@
 import type { Db } from "@/lib/db/client";
-import { classifyLocation, type LocClass } from "@/lib/location";
+import { discoverCompanies } from "@/lib/discovery";
+import { classifyJobLocation, type LocClass } from "@/lib/location";
 import { listCompanies, markCompanyChecked } from "@/lib/repo/companies";
 import { closeMissingJobs, upsertJobs } from "@/lib/repo/jobs";
 import { recordRun, type RunResult } from "@/lib/repo/runs";
@@ -14,7 +15,7 @@ export type IngestOptions = { concurrency?: number; fetchFn?: FetchFn; now?: num
 export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: LocClass })[] {
   return jobs.flatMap((j) => {
     if (!isRelevantTitle(j.title)) return [];
-    const locClass = classifyLocation(j.locationText, j.remote);
+    const locClass = classifyJobLocation(j.locationText, j.remote, j.title);
     return locClass === "reject" ? [] : [{ ...j, locClass }];
   });
 }
@@ -70,9 +71,15 @@ export async function ingestBoardSource(db: Db, src: BoardSource, opts: IngestOp
     result.inserted = (await upsertJobs(db, kept, opts.now)).inserted;
     result.fetched = jobs.length;
     result.kept = kept.length;
+    // A matched job that links to a company's own job board: watch that company directly from now on.
+    const links = kept.flatMap((j) => [j.applyUrl, ...(j.altApplyUrls ?? [])].map((applyUrl) => ({ company: j.company, applyUrl })));
+    const discovered = await discoverCompanies(db, links, src.name);
+    if (discovered.length) result.discovered = discovered;
   } catch (err) {
     result.errors.push(message(err));
   }
+  const notes = await src.notes?.().catch(() => []);
+  if (notes?.length) result.notes = notes;
   await recordRun(db, result, startedAt, opts.now ?? Date.now());
   return result;
 }

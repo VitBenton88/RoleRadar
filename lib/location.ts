@@ -27,7 +27,7 @@ const STATE_CODE_RE = /,\s*([A-Z]{2})\b/;
 const REMOTE_RE = /\b(?:remote|anywhere|distributed|work from home|wfh)\b/;
 const US_RE = /\b(?:us|usa|u\.s\.a?\.?|united states|north america|americas)(?![a-z])/;
 const NON_US_RE =
-  /\b(?:emea|europe|eu|uk|united kingdom|england|latam|latin america|apac|asia|canada|india|germany|mexico|brazil|argentina|colombia|poland|spain|portugal|france|netherlands|ireland|australia|philippines|ukraine|romania|japan|singapore|china|korea|israel|saudi arabia|uae|london|berlin|toronto|vancouver|montreal|bangalore|bengaluru|dublin|tokyo|cet|cest|gmt|bst|eet|wet)\b/;
+  /\b(?:emea|europe|eu|uk|united kingdom|england|latam|latin america|apac|asia|canada|india|germany|mexico|brazil|argentina|colombia|poland|spain|portugal|france|netherlands|ireland|australia|philippines|ukraine|romania|japan|singapore|china|korea|israel|saudi arabia|uae|greece|turkey|italy|sweden|norway|denmark|finland|switzerland|austria|belgium|czechia|hungary|bulgaria|serbia|croatia|lithuania|latvia|estonia|egypt|nigeria|kenya|south africa|pakistan|vietnam|indonesia|malaysia|chile|peru|costa rica|uruguay|new zealand|london|berlin|toronto|vancouver|montreal|bangalore|bengaluru|dublin|tokyo|cet|cest|gmt|bst|eet|wet)\b/;
 
 /** Words that describe how you work, not where. */
 const MODE_WORDS = new Set([
@@ -112,4 +112,17 @@ export function classifyLocation(text: string, remoteFlag = false): LocClass {
   return parts
     .map((p) => classifyPart(p, remoteFlag, anyRemote))
     .reduce((best, c) => (RANK[c] > RANK[best] ? c : best), "reject" as LocClass);
+}
+
+/**
+ * Like classifyLocation, but when the location says only "Anywhere"/"Remote", a non-US region in the
+ * title ("Frontend Developer – LatAm", "(Greece, remote)") decides it. Aggregators often put the
+ * real region only in the title.
+ */
+export function classifyJobLocation(locationText: string, remote: boolean, title: string): LocClass {
+  const c = classifyLocation(locationText, remote);
+  if (c !== "remote_us") return c;
+  const placeless = !locationText.trim() || isModeOnly(locationText);
+  const t = title.toLowerCase();
+  return placeless && NON_US_RE.test(t) && !US_RE.test(t) ? "reject" : c;
 }

@@ -47,3 +47,6 @@ data/*
 .env*
 !.env.example
 .playwright-mcp/
+
+# iCloud sync-conflict copies (e.g. "page 2.tsx")
+* 2.*

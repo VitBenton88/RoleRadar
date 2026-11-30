@@ -36,6 +36,22 @@ describe("filterJobs", () => {
   });
 });
 
+describe("filterJobs with region-only titles", () => {
+  it("rejects remote jobs whose title names a non-US region when the location is just 'Anywhere'", () => {
+    const remote = { ...base, locationText: "Anywhere", remote: true };
+    const out = filterJobs([
+      { ...remote, title: "Remote Frontend Developer – LatAm (React/Vue/Angular)" },
+      { ...remote, title: "(English C1) Senior Full Stack Developer (Greece, remote)" },
+      { ...remote, title: "Senior Frontend Engineer (US Remote)" },
+      { ...remote, title: "Senior Frontend Engineer" },
+    ]);
+    expect(out.map((j) => [j.title, j.locClass])).toEqual([
+      ["Senior Frontend Engineer (US Remote)", "remote_us"],
+      ["Senior Frontend Engineer", "remote_us"],
+    ]);
+  });
+});
+
 describe("seedCompanies", () => {
   it("inserts once and ignores repeats", async () => {
     const db = await testDb();
@@ -109,6 +125,20 @@ describe("ingestBoardSource", () => {
     expect(res).toEqual({ source: "fake", fetched: 2, kept: 1, inserted: 1, closed: 0, errors: [] });
     const [run] = await db.select().from(runs);
     expect(run).toMatchObject({ ok: true, error: null });
+  });
+
+  it("adds companies found via apply links on matched jobs", async () => {
+    const db = await testDb();
+    const src: BoardSource = {
+      name: "jsearch",
+      fetchAll: async () => [
+        { ...base, company: "YO AI Labs", altApplyUrls: ["https://job-boards.greenhouse.io/yoailabs/jobs/1"] },
+        { ...base, title: "Sales Lead", company: "Skip Co", applyUrl: "https://jobs.lever.co/skipco/1" },
+      ],
+    };
+    const res = await ingestBoardSource(db, src);
+    expect(res.discovered).toEqual(["YO AI Labs"]);
+    expect((await listCompanies(db)).map((c) => [c.slug, c.discoveredVia])).toEqual([["yoailabs", "jsearch"]]);
   });
 
   it("records a whole-source failure without throwing", async () => {

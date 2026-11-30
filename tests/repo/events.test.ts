@@ -49,3 +49,13 @@ describe("nextTick", () => {
     expect(nextTick(base + 59 * MIN, 20)).toBe(base + 60 * MIN);
   });
 });
+
+describe("isDue", () => {
+  it("is due when never run or when the last run is older than the interval", async () => {
+    const { isDue } = await import("@/lib/schedule");
+    const H = 3_600_000;
+    expect(isDue(null, 100 * H, 20)).toBe(true);
+    expect(isDue(90 * H, 100 * H, 20)).toBe(false);
+    expect(isDue(79 * H, 100 * H, 20)).toBe(true);
+  });
+});

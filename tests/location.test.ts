@@ -55,7 +55,8 @@ describe("classifyLocation", () => {
     ["Hybrid", undefined, "unknown"],
     ["Miami, Oklahoma", undefined, "reject"],
     // remote + a place we can't confirm as US → let the LLM decide
-    ["Sweden (Remote)", undefined, "unknown"],
+    ["Sweden (Remote)", undefined, "reject"],
+    ["Lisbon (Remote)", undefined, "unknown"], // a place the rules don't know: LLM decides
     ["Remote - Austin, TX", undefined, "remote_us"],
     ["Remote - Texas", undefined, "remote_us"],
     ["Remote, Fully remote", undefined, "remote_us"],
@@ -76,7 +77,8 @@ describe("classifyLocation", () => {
     ["Brickell, Miami", undefined, "south_florida"],
     ["Florida", undefined, "unknown"],
     ["Florida, United States", undefined, "unknown"],
-    ["FL", undefined, "unknown"], // remote flag alone may be worldwide; let the LLM decide
+    ["FL", undefined, "unknown"],
+    ["Greece", undefined, "reject"], // remote flag alone may be worldwide; let the LLM decide
   ] as const)("%j (remote=%s) → %s", (text, remote, expected) => {
     expect(classifyLocation(text, remote)).toBe(expected);
   });

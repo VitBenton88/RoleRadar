@@ -9,3 +9,8 @@ export function nextTick(now: number, everyMinutes: number): number {
   d.setMinutes(next);
   return d.getTime();
 }
+
+/** True if something last run at `lastRunAt` (null = never) should run again after `hours`. */
+export function isDue(lastRunAt: number | null, now: number, hours: number): boolean {
+  return lastRunAt === null || now - lastRunAt >= hours * 3_600_000;
+}

@@ -12,6 +12,8 @@ export type NormalizedJob = {
   ats: JobAts;
   postedAt: number | null;
   companySlug?: string;
+  /** Other places to apply (aggregators list several); used to discover company job boards. */
+  altApplyUrls?: string[];
 };
 
 const clean = (s: string) =>

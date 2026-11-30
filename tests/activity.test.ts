@@ -20,6 +20,20 @@ describe("describeRun", () => {
     expect(e.message).toBe("15 postings · 2 matched · 0 new");
   });
 
+  it("mentions discovered companies and extra notes", () => {
+    const [e] = describeRun({
+      ...run,
+      source: "jsearch",
+      fetched: 50,
+      kept: 6,
+      inserted: 4,
+      closed: 0,
+      discovered: ["Acme", "Beta"],
+      notes: ["172 requests left this month"],
+    });
+    expect(e.message).toBe("50 postings · 6 matched · 4 new · 2 companies added (Acme, Beta) · 172 requests left this month");
+  });
+
   it("adds one problem entry listing failures, capped at 5 names", () => {
     const errors = ["a: HTTP 404", "b: HTTP 404", "c: HTTP 500", "d: timeout", "e: HTTP 404", "f: HTTP 404"];
     const [summary, problem] = describeRun({ ...run, companies: 116, errors });

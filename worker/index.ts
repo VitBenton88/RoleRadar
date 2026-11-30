@@ -7,7 +7,9 @@ import { createRunner } from "@/lib/pipeline/runner";
 import { scorePending } from "@/lib/pipeline/score";
 import { seedCompanies, type SeedCompany } from "@/lib/repo/companies";
 import { pruneEvents, recordHeartbeat } from "@/lib/repo/events";
-import { COMPANY_CHECK_MINUTES } from "@/lib/schedule";
+import { latestRuns } from "@/lib/repo/runs";
+import { COMPANY_CHECK_MINUTES, isDue } from "@/lib/schedule";
+import { createJsearch } from "@/lib/sources/jsearch";
 import { ashby } from "@/lib/sources/ashby";
 import { greenhouse } from "@/lib/sources/greenhouse";
 import { hn } from "@/lib/sources/hn";
@@ -20,7 +22,10 @@ const SCHEDULES: [cron: string, sources: string[]][] = [
   [`*/${COMPANY_CHECK_MINUTES} * * * *`, ["greenhouse", "lever", "ashby", "workable"]],
   ["0 * * * *", ["remotive", "remoteok"]],
   ["0 9 * * *", ["hn"]],
+  ["0 8 * * *", ["jsearch"]], // ~5 requests/day against a 200/month free plan
 ];
+/** Sources that spend a paid/limited quota: skipped in the startup sweep unless they're overdue. */
+const QUOTA_SOURCES = new Map([["jsearch", 20]]); // name → hours between runs
 const HEARTBEAT_MS = 60_000;
 
 const log = (...args: unknown[]) => console.log(new Date().toISOString().slice(11, 19), "[worker]", ...args);
@@ -59,7 +64,7 @@ async function main() {
 
   const runner = createRunner(db, {
     companies: [greenhouse, lever, ashby, workable],
-    boards: [remotive, remoteok, hn],
+    boards: [remotive, remoteok, hn, createJsearch(db, { apiKey: process.env.RAPIDAPI_KEY })],
     afterRun,
   });
 
@@ -105,7 +110,12 @@ async function main() {
 
   for (const [cron, names] of SCHEDULES) schedule(cron, () => void runMany(names));
   log("scheduled:", SCHEDULES.map(([c, n]) => `${n.join(",")} @ ${c}`).join(" | "));
-  await runMany(runner.names); // initial sweep on start
+  // Initial sweep on start. Quota-limited sources only run if overdue (e.g. the Mac slept through 8am).
+  const lastRun = new Map((await latestRuns(db)).map((r) => [r.source, r.startedAt]));
+  const now = Date.now();
+  await runMany(
+    runner.names.filter((n) => !QUOTA_SOURCES.has(n) || isDue(lastRun.get(n) ?? null, now, QUOTA_SOURCES.get(n)!)),
+  );
 }
 
 main().catch((err) => {
