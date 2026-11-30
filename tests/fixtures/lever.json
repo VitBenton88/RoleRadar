@@ -1,0 +1,41 @@
+[
+ {
+  "id": "2a55d6c9-c564-443a-be3e-a3851db5a93b",
+  "text": "Account Executive - Commercial, Spotify Technology",
+  "categories": {
+   "commitment": "Permanent",
+   "department": "Operations and Business Support",
+   "location": "New York, NY",
+   "team": "Platform",
+   "allLocations": [
+    "New York, NY"
+   ]
+  },
+  "workplaceType": "hybrid",
+  "country": "US",
+  "createdAt": 1792767640768,
+  "hostedUrl": "https://jobs.lever.co/spotify/2a55d6c9-c564-443a-be3e-a3851db5a93b",
+  "applyUrl": "https://jobs.lever.co/spotify/2a55d6c9-c564-443a-be3e-a3851db5a93b/apply",
+  "descriptionPlain": "Spotify Technology is our business-to-business software team, helping organizations improve how they build and deliver software. Our products, including Backstage Portal, Confidence, and Xirp, support"
+ },
+ {
+  "id": "2d67c471-9015-41c0-a041-b982ec4a14fd",
+  "text": "Senior Fullstack Engineer",
+  "categories": {
+   "commitment": "Permanent",
+   "department": "Operations and Business Support",
+   "location": "Remote - US",
+   "team": "Platform",
+   "allLocations": [
+    "Remote - US",
+    "New York, NY"
+   ]
+  },
+  "workplaceType": "remote",
+  "country": "GB",
+  "createdAt": 1792792277203,
+  "hostedUrl": "https://jobs.lever.co/spotify/2d67c471-9015-41c0-a041-b982ec4a14fd",
+  "applyUrl": "https://jobs.lever.co/spotify/2d67c471-9015-41c0-a041-b982ec4a14fd/apply",
+  "descriptionPlain": "Spotify Technology is our business-to-business software team, helping organizations improve how they build and deliver software. Our products, including Backstage Portal, Confidence, and Xirp, support"
+ }
+]

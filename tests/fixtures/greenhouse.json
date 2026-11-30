@@ -1,0 +1,45 @@
+{
+ "jobs": [
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/vercel/jobs/6231864004",
+   "internal_job_id": 5231382004,
+   "location": {
+    "name": "Remote - Germany"
+   },
+   "id": 6231864004,
+   "updated_at": "2026-11-29T20:19:23-05:00",
+   "requisition_id": "R-00010",
+   "title": "Account Executive, Commercial",
+   "company_name": "Vercel",
+   "first_published": "2026-10-22T11:22:01-04:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "&lt;div class=&quot;content-intro&quot;&gt;&lt;h2&gt;About Vercel:&lt;/h2&gt;\n&lt;p&gt;&lt;span data-sheets-root=&quot;1&quot;&gt;Vercel is the agentic infrastructure company, freeing people and agents to ship what&#39;s next. For more than a decade we&#39;ve helped builders move from idea to produc",
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/6231864004/ai_opt_out"
+  },
+  {
+   "absolute_url": "https://job-boards.greenhouse.io/vercel/jobs/5999792004",
+   "internal_job_id": 5156316004,
+   "location": {
+    "name": "Remote - United States"
+   },
+   "id": 5999792004,
+   "updated_at": "2026-11-29T20:19:23-05:00",
+   "requisition_id": "1240",
+   "title": "Senior Frontend Engineer",
+   "company_name": "Vercel",
+   "first_published": "2026-05-21T09:26:09-04:00",
+   "language": "en",
+   "application_deadline": null,
+   "content": "&lt;p&gt;Build &amp;amp; ship UIs&lt;/p&gt;",
+   "ai_disclaimer": null,
+   "include_ai_disclaimer": null,
+   "ai_opt_out_request_url": "http://app4.greenhouse.io/ai_opt_out_request/job_post/5999792004/ai_opt_out"
+  }
+ ],
+ "meta": {
+  "total": 2
+ }
+}

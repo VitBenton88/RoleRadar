@@ -1,0 +1,62 @@
+import type { AtsName } from "@/lib/db/schema";
+import type { NormalizedJob } from "@/lib/pipeline/normalize";
+
+export type FetchFn = typeof fetch;
+
+/** A source polled per company (one board per company slug). */
+export interface CompanySource {
+  name: AtsName;
+  fetchCompany(slug: string, companyName: string, fetchFn?: FetchFn): Promise<NormalizedJob[]>;
+}
+
+/** A source that returns jobs across many companies in one call. */
+export interface BoardSource {
+  name: string;
+  fetchAll(fetchFn?: FetchFn): Promise<NormalizedJob[]>;
+}
+
+export class SourceError extends Error {
+  constructor(
+    readonly slug: string,
+    readonly status: number | null,
+    message?: string,
+  ) {
+    super(message ?? `${slug}: ${status === null ? "request failed" : `HTTP ${status}`}`);
+    this.name = "SourceError";
+  }
+}
+
+export const TIMEOUT_MS = 15_000;
+
+/** GET JSON with a timeout; any non-2xx or network failure becomes a SourceError. */
+export async function getJson<T>(
+  url: string,
+  slug: string,
+  fetchFn: FetchFn = fetch,
+  headers: Record<string, string> = {},
+): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetchFn(url, {
+      headers: { accept: "application/json", "user-agent": "RoleRadar/1.0", ...headers },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new SourceError(slug, null, `${slug}: ${(err as Error).message}`);
+  }
+  if (!res.ok) throw new SourceError(slug, res.status);
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw new SourceError(slug, res.status, `${slug}: invalid JSON`);
+  }
+}
+
+export const toMs = (v: string | number | null | undefined): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = typeof v === "number" ? v : Date.parse(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+export const joinLocations = (parts: (string | null | undefined)[]): string =>
+  [...new Set(parts.map((p) => p?.trim()).filter(Boolean))].join("; ");
