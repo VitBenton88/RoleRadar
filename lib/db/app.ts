@@ -1,0 +1,16 @@
+import "server-only";
+import { connection } from "next/server";
+import { getDb, migrate, type Db } from "./client";
+
+let ready: Promise<Db> | undefined;
+
+/** The app's database, migrated once per server process. Call only from request-time code. */
+export async function appDb(): Promise<Db> {
+  await connection(); // always read the database at request time, never at build
+  ready ??= (async () => {
+    const db = getDb();
+    await migrate(db);
+    return db;
+  })();
+  return ready;
+}
