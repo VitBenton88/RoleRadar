@@ -1,10 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { schedule } from "node-cron";
+import { createActivityLog, describeRun, describeScore } from "@/lib/activity";
 import { getDb, migrate } from "@/lib/db/client";
 import type { RunResult } from "@/lib/pipeline/ingest";
 import { createRunner } from "@/lib/pipeline/runner";
 import { scorePending } from "@/lib/pipeline/score";
 import { seedCompanies, type SeedCompany } from "@/lib/repo/companies";
+import { pruneEvents, recordHeartbeat } from "@/lib/repo/events";
+import { COMPANY_CHECK_MINUTES } from "@/lib/schedule";
 import { ashby } from "@/lib/sources/ashby";
 import { greenhouse } from "@/lib/sources/greenhouse";
 import { hn } from "@/lib/sources/hn";
@@ -14,10 +17,11 @@ import { remotive } from "@/lib/sources/remotive";
 import { workable } from "@/lib/sources/workable";
 
 const SCHEDULES: [cron: string, sources: string[]][] = [
-  ["*/20 * * * *", ["greenhouse", "lever", "ashby", "workable"]],
+  [`*/${COMPANY_CHECK_MINUTES} * * * *`, ["greenhouse", "lever", "ashby", "workable"]],
   ["0 * * * *", ["remotive", "remoteok"]],
   ["0 9 * * *", ["hn"]],
 ];
+const HEARTBEAT_MS = 60_000;
 
 const log = (...args: unknown[]) => console.log(new Date().toISOString().slice(11, 19), "[worker]", ...args);
 
@@ -26,18 +30,25 @@ for (const file of [".env.local", ".env"]) {
 }
 
 const db = getDb();
+const activity = createActivityLog(db);
+
+/** Never let the activity log take the worker down. */
+const record = (...events: Parameters<typeof activity>[0][]) =>
+  Promise.all(events.map((e) => activity(e))).catch((err) => log("activity log write failed:", err));
 
 async function afterRun(result: RunResult): Promise<void> {
   const errs = result.errors.length ? ` errors=${result.errors.length}` : "";
-  log(`${result.source}: fetched=${result.fetched} kept=${result.kept}${errs}`);
+  log(`${result.source}: fetched=${result.fetched} kept=${result.kept} new=${result.inserted}${errs}`);
+  await record(...describeRun(result));
+
   const s = await scorePending(db, undefined, {
     onError: (id, err) => log(`score job ${id} failed:`, err instanceof Error ? err.message.slice(0, 160) : err),
   });
-  if (s.skipped === "no_resume") log("scoring skipped: upload a resume in Settings");
-  else if (s.skipped === "no_llm") log("scoring skipped: set GEMINI_API_KEY (or LLM_PROVIDER=ollama)");
-  else if (s.skipped === "rate_limited") log(`scored=${s.scored}; rate-limited by the LLM, will retry next cycle`);
-  else if (s.skipped === "unavailable") log(`scored=${s.scored}; the model is overloaded right now, will retry next cycle`);
-  else if (s.scored || s.failed) log(`scored=${s.scored} failed=${s.failed}`);
+  const entry = describeScore(s);
+  if (entry) {
+    log(entry.message);
+    await record(entry);
+  }
 }
 
 async function main() {
@@ -54,7 +65,10 @@ async function main() {
 
   const runMany = async (names: string[]) => {
     for (const name of names) {
-      const r = await runner.run(name).catch((err) => log(`${name}: crashed`, err));
+      const r = await runner.run(name).catch(async (err) => {
+        log(`${name}: crashed`, err);
+        await record({ kind: "problem", level: "error", source: name, message: `Run crashed: ${String(err).slice(0, 300)}` });
+      });
       if (r === "skipped") log(`${name}: previous run still going, skipped`);
     }
   };
@@ -65,6 +79,29 @@ async function main() {
     await runMany(target === "all" ? runner.names : [target]);
     return;
   }
+
+  // Long-running mode: heartbeat, lifecycle entries, daily cleanup.
+  const beat = () => recordHeartbeat(db).catch((err) => log("heartbeat failed:", err));
+  await beat();
+  setInterval(beat, HEARTBEAT_MS);
+  await record({ kind: "worker", level: "info", message: added ? `Worker started · added ${added} companies` : "Worker started" });
+
+  let stopping = false;
+  const stop = async (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    await record({ kind: "worker", level: "info", message: `Worker stopped (${signal})` });
+    process.exit(0);
+  };
+  process.on("SIGINT", () => void stop("Ctrl+C"));
+  process.on("SIGTERM", () => void stop("SIGTERM"));
+
+  const prune = async () => {
+    const removed = await pruneEvents(db).catch(() => 0);
+    if (removed) log(`pruned ${removed} activity entries older than 30 days`);
+  };
+  await prune();
+  schedule("0 3 * * *", () => void prune());
 
   for (const [cron, names] of SCHEDULES) schedule(cron, () => void runMany(names));
   log("scheduled:", SCHEDULES.map(([c, n]) => `${n.join(",")} @ ${c}`).join(" | "));

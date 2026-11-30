@@ -128,11 +128,24 @@ describe("getDashboard", () => {
     expect((await getDashboard(db, now)).counts.unscored).toBe(1);
   });
 
+  it("reports whether the worker is running and when companies are next checked", async () => {
+    const { recordHeartbeat } = await import("@/lib/repo/events");
+    const db = await testDb();
+    const now = new Date(2026, 10, 30, 10, 5).getTime();
+    expect((await getDashboard(db, now)).worker).toMatchObject({ running: false, lastSeenAt: null });
+    await recordHeartbeat(db, now - 30_000);
+    expect((await getDashboard(db, now)).worker).toEqual({
+      running: true,
+      lastSeenAt: now - 30_000,
+      nextCompanyCheckAt: new Date(2026, 10, 30, 10, 20).getTime(),
+    });
+  });
+
   it("sourceHealth returns the latest run per source", async () => {
     const db = await testDb();
-    await recordRun(db, { source: "hn", fetched: 1, kept: 0, errors: ["boom"] }, 1, 2);
-    await recordRun(db, { source: "hn", fetched: 1, kept: 1, errors: [] }, 3, 4);
-    await recordRun(db, { source: "lever", fetched: 0, kept: 0, errors: ["x: HTTP 404"] }, 5, 6);
+    await recordRun(db, { source: "hn", fetched: 1, kept: 0, inserted: 0, closed: 0, errors: ["boom"] }, 1, 2);
+    await recordRun(db, { source: "hn", fetched: 1, kept: 1, inserted: 0, closed: 0, errors: [] }, 3, 4);
+    await recordRun(db, { source: "lever", fetched: 0, kept: 0, inserted: 0, closed: 0, errors: ["x: HTTP 404"] }, 5, 6);
     const health = (await getDashboard(db, T)).sourceHealth;
     expect(health).toEqual([
       { source: "hn", lastRunAt: 3, ok: true, error: null },

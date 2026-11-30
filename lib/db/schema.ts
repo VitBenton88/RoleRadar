@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export type AtsName = "greenhouse" | "lever" | "ashby" | "workable";
 export type JobAts = AtsName | "other";
@@ -81,7 +81,25 @@ export const runs = sqliteTable("runs", {
   error: text("error"),
 });
 
+export type EventKind = "run" | "score" | "worker" | "problem";
+export type EventLevel = "info" | "warn" | "error";
+
+/** Worker activity log: one row per run, scoring pass, problem or lifecycle change. */
+export const events = sqliteTable(
+  "events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    at: integer("at").notNull(),
+    kind: text("kind").$type<EventKind>().notNull(),
+    level: text("level").$type<EventLevel>().notNull(),
+    source: text("source"),
+    message: text("message").notNull(),
+  },
+  (t) => [index("events_at").on(t.at)],
+);
+
 export type Company = typeof companies.$inferSelect;
+export type ActivityEvent = typeof events.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type Score = typeof scores.$inferSelect;
 export type Profile = typeof profile.$inferSelect;

@@ -10,3 +10,20 @@ export function timeAgo(t: number | null, now: number = Date.now()): string {
   if (d < DAY) return `${Math.floor(d / HOUR)}h ago`;
   return `${Math.floor(d / DAY)}d ago`;
 }
+
+export function timeUntil(t: number, now: number = Date.now()): string {
+  const d = t - now;
+  if (d <= 0) return "now";
+  if (d < MIN) return "in under a minute";
+  if (d < HOUR) return `in ${Math.floor(d / MIN)}m`;
+  return `in ${Math.floor(d / HOUR)}h ${Math.floor((d % HOUR) / MIN)}m`;
+}
+
+/** "Today", "Yesterday", or e.g. "Wed, Nov 25" in local time. */
+export function dayLabel(t: number, now: number = Date.now()): string {
+  const startOf = (x: number) => new Date(x).setHours(0, 0, 0, 0);
+  const days = Math.round((startOf(now) - startOf(t)) / DAY);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}

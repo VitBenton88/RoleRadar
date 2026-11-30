@@ -2,7 +2,18 @@ import { desc } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { runs, type Run } from "@/lib/db/schema";
 
-export type RunResult = { source: string; fetched: number; kept: number; errors: string[] };
+export type RunResult = {
+  source: string;
+  fetched: number;
+  kept: number;
+  /** Jobs seen for the first time this run. */
+  inserted: number;
+  /** Jobs closed because they vanished from their company's board. */
+  closed: number;
+  errors: string[];
+  /** Company-board sources: how many companies were checked. */
+  companies?: number;
+};
 
 const MAX_ERROR = 2000;
 

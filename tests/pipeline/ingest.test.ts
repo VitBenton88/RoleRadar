@@ -106,7 +106,7 @@ describe("ingestBoardSource", () => {
       fetchAll: async () => [base, { ...base, title: "Sales Lead" }],
     };
     const res = await ingestBoardSource(db, src);
-    expect(res).toEqual({ source: "fake", fetched: 2, kept: 1, errors: [] });
+    expect(res).toEqual({ source: "fake", fetched: 2, kept: 1, inserted: 1, closed: 0, errors: [] });
     const [run] = await db.select().from(runs);
     expect(run).toMatchObject({ ok: true, error: null });
   });
@@ -143,8 +143,10 @@ describe("closed postings", () => {
 
   it("marks a job closed once it disappears from its company's board", async () => {
     const db = await setup();
-    await poll(db, gh(["Frontend Engineer", "Fullstack Engineer", "Sales Lead"]));
-    await poll(db, gh(["Fullstack Engineer", "Sales Lead"]));
+    const first = await poll(db, gh(["Frontend Engineer", "Fullstack Engineer", "Sales Lead"]));
+    expect(first).toMatchObject({ companies: 1, inserted: 2, closed: 0 });
+    const second = await poll(db, gh(["Fullstack Engineer", "Sales Lead"]));
+    expect(second).toMatchObject({ companies: 1, inserted: 0, closed: 1 });
     const all = await listJobs(db, { status: ["new", "seen", "queued", "applied", "dismissed", "closed"] });
     expect(Object.fromEntries(all.map((j) => [j.title, j.status]))).toEqual({
       "Frontend Engineer": "closed",

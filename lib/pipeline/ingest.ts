@@ -24,18 +24,27 @@ const message = (err: unknown) => (err instanceof Error ? err.message : String(e
 /** Poll every active company on one ATS. A failing company is logged and skipped. */
 export async function ingestCompanySource(db: Db, src: CompanySource, opts: IngestOptions = {}): Promise<RunResult> {
   const startedAt = opts.now ?? Date.now();
-  const result: RunResult = { source: src.name, fetched: 0, kept: 0, errors: [] };
   const queue = await listCompanies(db, { ats: src.name, status: "active" });
+  const result: RunResult = {
+    source: src.name,
+    companies: queue.length,
+    fetched: 0,
+    kept: 0,
+    inserted: 0,
+    closed: 0,
+    errors: [],
+  };
 
   const worker = async () => {
     for (let c = queue.shift(); c; c = queue.shift()) {
       try {
         const jobs = await src.fetchCompany(c.slug, c.name, opts.fetchFn);
         const kept = filterJobs(jobs).map((j) => ({ ...j, companyId: c!.id }));
-        await upsertJobs(db, kept, opts.now);
+        const { inserted } = await upsertJobs(db, kept, opts.now);
+        result.inserted += inserted;
         // A board lists every open role, so anything we had that's gone has closed.
         // An empty board is more likely a glitch than every role closing at once: skip it.
-        if (jobs.length > 0) await closeMissingJobs(db, c.id, kept.map(dedupeHash));
+        if (jobs.length > 0) result.closed += await closeMissingJobs(db, c.id, kept.map(dedupeHash));
         result.fetched += jobs.length;
         result.kept += kept.length;
         await markCompanyChecked(db, c.id, opts.now ?? Date.now(), kept.length > 0);
@@ -54,11 +63,11 @@ export async function ingestCompanySource(db: Db, src: CompanySource, opts: Inge
 /** Poll a cross-company board. A failure is logged in the run, never thrown. */
 export async function ingestBoardSource(db: Db, src: BoardSource, opts: IngestOptions = {}): Promise<RunResult> {
   const startedAt = opts.now ?? Date.now();
-  const result: RunResult = { source: src.name, fetched: 0, kept: 0, errors: [] };
+  const result: RunResult = { source: src.name, fetched: 0, kept: 0, inserted: 0, closed: 0, errors: [] };
   try {
     const jobs = await src.fetchAll(opts.fetchFn);
     const kept = filterJobs(jobs);
-    await upsertJobs(db, kept, opts.now);
+    result.inserted = (await upsertJobs(db, kept, opts.now)).inserted;
     result.fetched = jobs.length;
     result.kept = kept.length;
   } catch (err) {

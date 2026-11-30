@@ -4,6 +4,7 @@ import { AlertCircle } from "lucide-react";
 import { JobList, ShortcutHint } from "@/components/job-list";
 import { SourceHealthStrip } from "@/components/source-health";
 import { VisitTracker } from "@/components/visit-tracker";
+import { WorkerStatusLine } from "@/components/worker-status";
 import { appDb, requestNow } from "@/lib/db/app";
 import { timeAgo } from "@/lib/format";
 import { getLlm } from "@/lib/llm";
@@ -37,6 +38,7 @@ async function DashboardContent() {
   return (
     <div className="space-y-10">
       <VisitTracker renderedAt={now} />
+      <WorkerStatusLine d={d} now={now} />
       {(d.needsResume || needsLlm) && (
         <div className="space-y-2">
           {d.needsResume && (
