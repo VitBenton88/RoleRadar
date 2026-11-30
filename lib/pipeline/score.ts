@@ -4,6 +4,7 @@ import type { Db } from "@/lib/db/client";
 import { jobs, scores } from "@/lib/db/schema";
 import { freshSince, postedOrSeen } from "@/lib/freshness";
 import { getLlm, type Llm } from "@/lib/llm";
+import { isDailyQuota } from "@/lib/llm/fallback";
 import { buildScorePrompt, fitScoreSchema } from "@/lib/llm/prompts";
 import { getProfile } from "@/lib/repo/profile";
 
@@ -13,7 +14,7 @@ export type ScoreResult = {
    * busy: another pass is running. rate_limited (429) / unavailable (503, model overloaded):
    * the batch stopped early and the rest are retried next cycle.
    */
-  skipped: "no_resume" | "no_llm" | "busy" | "rate_limited" | "unavailable" | null;
+  skipped: "no_resume" | "no_llm" | "busy" | "rate_limited" | "unavailable" | "daily_quota" | null;
   failed: number;
 };
 
@@ -102,6 +103,10 @@ async function scoreBatch(
       result.failed++;
       opts.onError?.(job.id, err);
       // The rest would fail too; stop and retry next cycle.
+      if (isDailyQuota(err)) {
+        result.skipped = "daily_quota";
+        break;
+      }
       if (isRateLimit(err)) {
         result.skipped = "rate_limited";
         break;

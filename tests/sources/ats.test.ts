@@ -82,3 +82,42 @@ describe("network failures", () => {
     expect(err.message).toMatch(/timeout/);
   });
 });
+
+describe("retries", () => {
+  const ok = fixture("lever.json");
+  function flaky(failures: (() => Response | Promise<never>)[]) {
+    let i = 0;
+    const fn = (async () => {
+      const f = failures[i++];
+      return f ? f() : new Response(JSON.stringify(ok), { status: 200 });
+    }) as unknown as typeof fetch;
+    return Object.assign(fn, { count: () => i });
+  }
+  const timeout = () => Promise.reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+  const truncated = () => new Response('[{"text":"Front', { status: 200 });
+
+  it("retries once after a timeout", async () => {
+    const f = flaky([timeout]);
+    expect(await lever.fetchCompany("zoox", "Zoox", f)).toHaveLength(2);
+    expect(f.count()).toBe(2);
+  });
+
+  it("retries once after a cut-off (invalid JSON) response", async () => {
+    const f = flaky([truncated]);
+    expect(await lever.fetchCompany("zoox", "Zoox", f)).toHaveLength(2);
+  });
+
+  it("retries a 5xx but not a 404", async () => {
+    const five = flaky([() => new Response("", { status: 502 })]);
+    expect(await lever.fetchCompany("zoox", "Zoox", five)).toHaveLength(2);
+    const four = flaky([() => new Response("", { status: 404 }), () => new Response("", { status: 404 })]);
+    await expect(lever.fetchCompany("gone", "Gone", four)).rejects.toBeInstanceOf(SourceError);
+    expect(four.count()).toBe(1);
+  });
+
+  it("gives up after the retry also fails", async () => {
+    const f = flaky([timeout, timeout]);
+    await expect(lever.fetchCompany("zoox", "Zoox", f)).rejects.toThrow(/timeout/);
+    expect(f.count()).toBe(2);
+  });
+});

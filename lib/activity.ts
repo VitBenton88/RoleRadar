@@ -46,6 +46,13 @@ export function describeScore(s: Pick<ScoreResult, "scored" | "failed" | "skippe
         "warn",
         s.scored ? `Scored ${jobsWord(s.scored)}, then Gemini got overloaded; will retry next cycle` : "Gemini is overloaded right now; will retry next cycle",
       );
+    case "daily_quota":
+      return score(
+        "warn",
+        s.scored
+          ? `Scored ${jobsWord(s.scored)}, then every Gemini model ran out of today's free quota; resumes after midnight Pacific`
+          : "Every Gemini model is out of today's free quota; scoring resumes after midnight Pacific",
+      );
     case "rate_limited":
       return score(
         "warn",

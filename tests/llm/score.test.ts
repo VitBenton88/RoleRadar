@@ -85,6 +85,14 @@ describe("scorePending", () => {
     expect(overloaded.calls).toHaveLength(1);
   });
 
+  it("reports when every model's daily quota is used up", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
+    const out = fakeLlm(() => new Error("All Gemini models used up today's free quota (GenerateRequestsPerDayPerProjectPerModel)"));
+    expect(await scorePending(db, out)).toEqual({ scored: 0, skipped: "daily_quota", failed: 1 });
+    expect(out.calls).toHaveLength(1);
+  });
+
   it("overlapping runs never score the same job twice", async () => {
     const db = await dbWithResume();
     await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
@@ -176,6 +184,26 @@ describe("buildScorePrompt", () => {
     expect(p).toMatch(/fullstack developer with a frontend focus/i);
     expect(p).toMatch(/Miami-Dade, Broward, or Palm Beach/);
     expect(p).not.toMatch(/"locClass"/);
+  });
+});
+
+describe("geminiModels", () => {
+  it("defaults to a chain of Flash models, best first", async () => {
+    const { geminiModels } = await import("@/lib/llm");
+    expect(geminiModels({})).toEqual([
+      "gemini-3.8-flash",
+      "gemini-3.6-flash",
+      "gemini-3.5-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+    ]);
+  });
+
+  it("puts GEMINI_MODEL first, and GEMINI_MODELS replaces the chain", async () => {
+    const { geminiModels } = await import("@/lib/llm");
+    expect(geminiModels({ GEMINI_MODEL: "gemini-3.5-flash" }).slice(0, 2)).toEqual(["gemini-3.5-flash", "gemini-3.8-flash"]);
+    expect(geminiModels({ GEMINI_MODEL: "gemini-3.5-flash" })).toHaveLength(5);
+    expect(geminiModels({ GEMINI_MODELS: " a , b,,c " })).toEqual(["a", "b", "c"]);
   });
 });
 

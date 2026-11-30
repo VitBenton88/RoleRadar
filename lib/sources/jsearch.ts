@@ -85,7 +85,7 @@ export function createJsearch(
         try {
           res = await fetchFn(`https://${HOST}/search-v2?${params}`, {
             headers: { "x-rapidapi-key": apiKey, "x-rapidapi-host": HOST },
-            signal: AbortSignal.timeout(TIMEOUT_MS * 2),
+            signal: AbortSignal.timeout(TIMEOUT_MS),
           });
         } catch (err) {
           throw new SourceError("jsearch", null, `jsearch: ${(err as Error).message}`);

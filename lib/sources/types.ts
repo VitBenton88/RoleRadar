@@ -28,15 +28,32 @@ export class SourceError extends Error {
   }
 }
 
-export const TIMEOUT_MS = 15_000;
+/** Big boards (e.g. Palantir on Lever, ~6 MB with full descriptions) need well over 15s. */
+export const TIMEOUT_MS = 45_000;
+const RETRY_DELAY_MS = 250;
 
-/** GET JSON with a timeout; any non-2xx or network failure becomes a SourceError. */
+class Retryable extends SourceError {}
+
+/**
+ * GET JSON with a timeout; any non-2xx or network failure becomes a SourceError.
+ * Timeouts, cut-off downloads (invalid JSON) and 5xx are retried once; 4xx are not.
+ */
 export async function getJson<T>(
   url: string,
   slug: string,
   fetchFn: FetchFn = fetch,
   headers: Record<string, string> = {},
 ): Promise<T> {
+  try {
+    return await getJsonOnce<T>(url, slug, fetchFn, headers);
+  } catch (err) {
+    if (!(err instanceof Retryable)) throw err;
+    await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+    return getJsonOnce<T>(url, slug, fetchFn, headers);
+  }
+}
+
+async function getJsonOnce<T>(url: string, slug: string, fetchFn: FetchFn, headers: Record<string, string>): Promise<T> {
   let res: Response;
   try {
     res = await fetchFn(url, {
@@ -44,13 +61,14 @@ export async function getJson<T>(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
-    throw new SourceError(slug, null, `${slug}: ${(err as Error).message}`);
+    throw new Retryable(slug, null, `${slug}: ${(err as Error).message}`);
   }
+  if (res.status >= 500) throw new Retryable(slug, res.status);
   if (!res.ok) throw new SourceError(slug, res.status);
   try {
     return (await res.json()) as T;
   } catch {
-    throw new SourceError(slug, res.status, `${slug}: invalid JSON`);
+    throw new Retryable(slug, res.status, `${slug}: invalid JSON`);
   }
 }
 

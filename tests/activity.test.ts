@@ -55,6 +55,8 @@ describe("describeScore", () => {
     [{ scored: 0, failed: 1, skipped: "unavailable" }, "warn", "Gemini is overloaded right now; will retry next cycle"],
     [{ scored: 3, failed: 1, skipped: "rate_limited" }, "warn", "Scored 3 jobs, then hit the rate limit; will retry next cycle"],
     [{ scored: 0, failed: 0, skipped: "no_resume" }, "warn", "Scoring skipped: upload your resume in Settings"],
+    [{ scored: 2, failed: 1, skipped: "daily_quota" }, "warn", "Scored 2 jobs, then every Gemini model ran out of today's free quota; resumes after midnight Pacific"],
+    [{ scored: 0, failed: 1, skipped: "daily_quota" }, "warn", "Every Gemini model is out of today's free quota; scoring resumes after midnight Pacific"],
     [{ scored: 0, failed: 0, skipped: "no_llm" }, "warn", "Scoring skipped: no GEMINI_API_KEY (or set LLM_PROVIDER=ollama)"],
   ] as const)("%j → %s %s", (result, level, message) => {
     expect(describeScore(result)).toEqual({ kind: "score", level, message });

@@ -1,3 +1,4 @@
+import { createFallbackLlm } from "./fallback";
 import { createGemini } from "./gemini";
 import { createOllama } from "./ollama";
 import { createRateLimiter } from "./rateLimit";
@@ -8,9 +9,31 @@ export interface Llm {
   json<T>(prompt: string, schema: object): Promise<T>;
 }
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
-/** Requests per minute. The free tier allows 5/min for Flash models, so default just under it. */
-export function geminiRpm(env: Record<string, string | undefined> = process.env): number {
+type Env = Record<string, string | undefined>;
+
+/**
+ * Free-tier quotas are per model, so scoring falls through these in order when one is
+ * overloaded or out of today's quota. Lite models judge a little less sharply but are fine for ranking.
+ */
+export const DEFAULT_GEMINI_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+];
+export const DEFAULT_GEMINI_MODEL = DEFAULT_GEMINI_MODELS[0];
+
+/** GEMINI_MODELS (comma-separated) replaces the chain; GEMINI_MODEL just moves one model to the front. */
+export function geminiModels(env: Env = process.env): string[] {
+  const list = env.GEMINI_MODELS?.split(",").map((m) => m.trim()).filter(Boolean);
+  if (list?.length) return list;
+  const first = env.GEMINI_MODEL?.trim();
+  return first ? [first, ...DEFAULT_GEMINI_MODELS.filter((m) => m !== first)] : DEFAULT_GEMINI_MODELS;
+}
+
+/** Requests per minute, per model. The free tier allows 5/min for Flash models, so default just under it. */
+export function geminiRpm(env: Env = process.env): number {
   const n = Number(env.GEMINI_RPM);
   return Number.isFinite(n) && n > 0 ? n : 4;
 }
@@ -26,11 +49,9 @@ export function getLlm(): Llm | null {
   } else {
     const apiKey = process.env.GEMINI_API_KEY;
     cached = apiKey
-      ? createGemini({
-          apiKey,
-          model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
-          limit: createRateLimiter(geminiRpm()),
-        })
+      ? createFallbackLlm(
+          geminiModels().map((model) => createGemini({ apiKey, model, limit: createRateLimiter(geminiRpm()) })),
+        )
       : null;
   }
   return cached;
