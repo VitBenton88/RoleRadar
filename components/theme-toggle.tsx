@@ -11,7 +11,7 @@ export function ThemeToggle() {
     <Button
       variant="ghost"
       size="icon-sm"
-      aria-label={`Switch to ${next} mode`}
+      aria-label="Toggle light and dark mode"
       onClick={() => setTheme(next)}
     >
       <Sun className="hidden dark:block" />

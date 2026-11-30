@@ -1,0 +1,90 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
+import { LocChip } from "@/components/loc-chip";
+import { ScoreBadge } from "@/components/score-badge";
+import { buttonVariants } from "@/components/ui/button";
+import { appDb, requestNow } from "@/lib/db/app";
+import { timeAgo } from "@/lib/format";
+import { getJob } from "@/lib/repo/jobs";
+import { cn } from "@/lib/utils";
+import { MarkSeen } from "./mark-seen";
+
+async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
+  const id = Number((await params).id);
+  if (!Number.isInteger(id)) notFound();
+  const job = await getJob(await appDb(), id);
+  if (!job) notFound();
+  const now = await requestNow();
+
+  return (
+    <article className="space-y-8">
+      {job.status === "new" && <MarkSeen id={job.id} />}
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="space-y-2">
+          <h1 className="text-2xl font-semibold tracking-tight">{job.title}</h1>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span className="font-medium text-foreground">{job.company}</span>
+            <LocChip locClass={job.locClass} />
+            <span>{job.locationText || "Location not stated"}</span>
+            <span>· {timeAgo(job.postedAt ?? job.firstSeenAt, now)}</span>
+            <span className="font-mono text-xs">· {job.sources.join(" · ")}</span>
+          </div>
+        </div>
+        <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants(), "shrink-0")}>
+          Open posting <ExternalLink />
+        </a>
+      </header>
+
+      <section aria-labelledby="fit-heading" className="rounded-lg border border-border/60 bg-card p-5 shadow-xs">
+        <div className="flex items-center gap-3">
+          <ScoreBadge score={job.score} />
+          <h2 id="fit-heading" className="font-medium">
+            {job.score === null ? "Not scored yet" : "Fit"}
+          </h2>
+          {job.salary && <span className="ml-auto font-mono text-sm text-muted-foreground">{job.salary}</span>}
+        </div>
+        {job.reasons && job.reasons.length > 0 && (
+          <ul className="mt-4 list-disc space-y-1 pl-5 text-sm">
+            {job.reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        )}
+        {job.redFlags && job.redFlags.length > 0 && (
+          <div className="mt-4">
+            <h3 className="text-xs font-medium uppercase tracking-wide text-destructive">Red flags</h3>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+              {job.redFlags.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="desc-heading" className="space-y-2">
+        <h2 id="desc-heading" className="text-sm font-medium text-muted-foreground">
+          Description
+        </h2>
+        <p className="max-w-prose text-sm leading-7 whitespace-pre-line">
+          {job.description || "No description in the feed. Open the posting to read it."}
+        </p>
+      </section>
+    </article>
+  );
+}
+
+export default function JobPage({ params }: PageProps<"/jobs/[id]">) {
+  return (
+    <div className="space-y-6">
+      <Link href="/jobs" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> All jobs
+      </Link>
+      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading job…</p>}>
+        <JobDetail params={params} />
+      </Suspense>
+    </div>
+  );
+}

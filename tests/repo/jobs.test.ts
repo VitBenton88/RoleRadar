@@ -83,3 +83,21 @@ describe("listJobs", () => {
     expect(await getJob(await testDb(), 999)).toBeNull();
   });
 });
+
+describe("rejected jobs", () => {
+  it("are hidden from listJobs unless asked for", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job(), { ...job({ title: "Other Frontend" }), locClass: "reject" as never }]);
+    expect((await listJobs(db, {})).map((j) => j.title)).toEqual(["Frontend Engineer"]);
+    expect((await listJobs(db, { locClass: "reject" })).map((j) => j.title)).toEqual(["Other Frontend"]);
+  });
+});
+
+describe("isPatchableStatus", () => {
+  it("accepts only seen, dismissed, queued, applied", async () => {
+    const { isPatchableStatus } = await import("@/lib/repo/jobs");
+    expect(["seen", "dismissed", "queued", "applied"].every(isPatchableStatus)).toBe(true);
+    expect(isPatchableStatus("new")).toBe(false);
+    expect(isPatchableStatus(5)).toBe(false);
+  });
+});

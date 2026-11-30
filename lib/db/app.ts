@@ -14,3 +14,9 @@ export async function appDb(): Promise<Db> {
   })();
   return ready;
 }
+
+/** Current time for request-time rendering; awaits connection() so it never runs at build. */
+export async function requestNow(): Promise<number> {
+  await connection();
+  return Date.now();
+}

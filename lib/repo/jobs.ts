@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, like, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, like, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
 import { dedupeHash, type NormalizedJob } from "@/lib/pipeline/normalize";
@@ -9,6 +9,13 @@ export type JobWithScore = Job & {
   redFlags: string[] | null;
   salary: string | null;
 };
+
+/** A job without its heavy fields, safe to send to client components. */
+export type JobListItem = Omit<JobWithScore, "description" | "dedupeHash" | "reasons" | "redFlags">;
+
+export function toListItems(jobs: JobWithScore[]): JobListItem[] {
+  return jobs.map(({ description, dedupeHash, reasons, redFlags, ...rest }) => rest);
+}
 
 export type ListJobsOptions = {
   status?: JobStatus | JobStatus[];
@@ -80,7 +87,8 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobW
   if (opts.status) where.push(inArray(jobs.status, ([] as JobStatus[]).concat(opts.status)));
   if (opts.since !== undefined) where.push(gt(jobs.firstSeenAt, opts.since));
   if (opts.minScore !== undefined) where.push(gte(scores.score, opts.minScore));
-  if (opts.locClass) where.push(eq(jobs.locClass, opts.locClass));
+  // Rejected jobs (e.g. the LLM ruled an "unknown" location ineligible) are hidden unless asked for.
+  where.push(opts.locClass ? eq(jobs.locClass, opts.locClass) : ne(jobs.locClass, "reject"));
   for (const word of (opts.q ?? "").trim().split(/\s+/).filter(Boolean)) {
     const pattern = `%${word.replace(/[%_]/g, "")}%`;
     where.push(or(like(jobs.title, pattern), like(jobs.company, pattern))!);
@@ -109,3 +117,10 @@ export async function setJobStatus(db: Db, id: number, status: JobStatus): Promi
   return res.rowsAffected > 0;
 }
 
+
+export const PATCHABLE_STATUSES = ["seen", "dismissed", "queued", "applied"] as const;
+export type PatchableStatus = (typeof PATCHABLE_STATUSES)[number];
+
+export function isPatchableStatus(v: unknown): v is PatchableStatus {
+  return typeof v === "string" && (PATCHABLE_STATUSES as readonly string[]).includes(v);
+}

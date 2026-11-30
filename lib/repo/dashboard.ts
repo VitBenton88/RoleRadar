@@ -1,0 +1,52 @@
+import { and, count, eq, gte, isNull, ne } from "drizzle-orm";
+import type { Db } from "@/lib/db/client";
+import { jobs, scores } from "@/lib/db/schema";
+import { listJobs, type JobWithScore } from "./jobs";
+import { getProfile } from "./profile";
+import { latestRuns } from "./runs";
+import { getSetting } from "./settings";
+
+export const TOP_MATCH_MIN = 75;
+
+export type SourceHealth = { source: string; lastRunAt: number; ok: boolean; error: string | null };
+
+export type Dashboard = {
+  newSinceVisit: JobWithScore[];
+  topMatches: JobWithScore[];
+  counts: { new: number; unscored: number; scoredToday: number };
+  sourceHealth: SourceHealth[];
+  needsResume: boolean;
+  lastVisitAt: number | null;
+};
+
+export async function getDashboard(db: Db, now: number = Date.now()): Promise<Dashboard> {
+  const lastVisitRaw = await getSetting(db, "lastVisitAt");
+  const lastVisitAt = lastVisitRaw ? Number(lastVisitRaw) : null;
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
+  const visible = and(ne(jobs.locClass, "reject"), ne(jobs.status, "dismissed"));
+
+  const [newSinceVisit, topMatches, profile, runs, [newCount], [unscored], [scoredToday]] = await Promise.all([
+    listJobs(db, { since: lastVisitAt ?? undefined, status: ["new", "seen", "queued", "applied"], limit: 100 }),
+    listJobs(db, { minScore: TOP_MATCH_MIN, status: ["new", "seen"], limit: 10 }),
+    getProfile(db),
+    latestRuns(db),
+    db.select({ n: count() }).from(jobs).where(and(visible, eq(jobs.status, "new"))),
+    db
+      .select({ n: count() })
+      .from(jobs)
+      .leftJoin(scores, eq(scores.jobId, jobs.id))
+      .where(and(visible, isNull(scores.jobId))),
+    db.select({ n: count() }).from(scores).where(gte(scores.createdAt, startOfToday)),
+  ]);
+
+  return {
+    newSinceVisit,
+    topMatches,
+    counts: { new: newCount.n, unscored: unscored.n, scoredToday: scoredToday.n },
+    sourceHealth: runs
+      .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))
+      .sort((a, b) => a.source.localeCompare(b.source)),
+    needsResume: !profile?.resumeText,
+    lastVisitAt,
+  };
+}
