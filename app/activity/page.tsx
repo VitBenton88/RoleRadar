@@ -4,10 +4,12 @@ import { AlertTriangle, CircleX, Info } from "lucide-react";
 import { appDb, requestNow } from "@/lib/db/app";
 import type { ActivityEvent } from "@/lib/db/schema";
 import { dayLabel } from "@/lib/format";
-import { EVENT_RETENTION_DAYS, listEvents } from "@/lib/repo/events";
+import { countEvents, EVENT_RETENTION_DAYS, listEvents, pageInfo } from "@/lib/repo/events";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Activity · RoleRadar" };
+
+const PAGE_SIZE = 20;
 
 const LEVEL_ICON = {
   info: <Info className="size-3.5 text-muted-foreground" aria-label="Info" />,
@@ -34,10 +36,20 @@ function groupByDay(events: ActivityEvent[], now: number) {
 }
 
 async function Feed({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const problemsOnly = (await searchParams).show === "problems";
+  const params = await searchParams;
+  const problemsOnly = params.show === "problems";
   const db = await appDb();
   const now = await requestNow();
-  const events = await listEvents(db, { problemsOnly });
+  const total = await countEvents(db, { problemsOnly });
+  const { page, pages, offset } = pageInfo(typeof params.page === "string" ? params.page : undefined, total, PAGE_SIZE);
+  const events = await listEvents(db, { problemsOnly, limit: PAGE_SIZE, offset });
+  const href = (p: number) => {
+    const q = new URLSearchParams();
+    if (problemsOnly) q.set("show", "problems");
+    if (p > 1) q.set("page", String(p));
+    const qs = q.toString();
+    return qs ? `/activity?${qs}` : "/activity";
+  };
   const tab = (active: boolean) =>
     cn(
       "rounded-md px-2.5 py-1 text-sm transition-colors",
@@ -84,6 +96,28 @@ async function Feed({ searchParams }: { searchParams: Promise<Record<string, str
             </ol>
           </section>
         ))
+      )}
+
+      {pages > 1 && (
+        <nav aria-label="Pages" className="flex items-center justify-between gap-4 text-sm">
+          {page > 1 ? (
+            <Link href={href(page - 1)} className={tab(false)} rel="prev">
+              ← Newer
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className="font-mono text-xs text-muted-foreground">
+            Page {page} of {pages} · {total.toLocaleString("en-US")} entries
+          </span>
+          {page < pages ? (
+            <Link href={href(page + 1)} className={tab(false)} rel="next">
+              Older →
+            </Link>
+          ) : (
+            <span />
+          )}
+        </nav>
       )}
     </div>
   );

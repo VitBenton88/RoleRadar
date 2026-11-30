@@ -59,3 +59,41 @@ describe("isDue", () => {
     expect(isDue(79 * H, 100 * H, 20)).toBe(true);
   });
 });
+
+describe("pagination", () => {
+  async function dbWith(n: number) {
+    const db = await testDb();
+    for (let i = 1; i <= n; i++) {
+      await logEvent(db, { kind: "run", level: i % 5 === 0 ? "error" : "info", message: `e${i}` }, i);
+    }
+    return db;
+  }
+
+  it("pages newest first with an offset", async () => {
+    const { listEvents } = await import("@/lib/repo/events");
+    const db = await dbWith(12);
+    expect((await listEvents(db, { limit: 5, offset: 0 })).map((e) => e.message)).toEqual(["e12", "e11", "e10", "e9", "e8"]);
+    expect((await listEvents(db, { limit: 5, offset: 10 })).map((e) => e.message)).toEqual(["e2", "e1"]);
+  });
+
+  it("counts all events or only problems", async () => {
+    const { countEvents } = await import("@/lib/repo/events");
+    const db = await dbWith(12);
+    expect(await countEvents(db)).toBe(12);
+    expect(await countEvents(db, { problemsOnly: true })).toBe(2);
+  });
+});
+
+describe("pageInfo", () => {
+  it.each([
+    [undefined, 120, { page: 1, pages: 3, offset: 0 }],
+    ["2", 120, { page: 2, pages: 3, offset: 50 }],
+    ["99", 120, { page: 3, pages: 3, offset: 100 }],
+    ["abc", 120, { page: 1, pages: 3, offset: 0 }],
+    ["0", 120, { page: 1, pages: 3, offset: 0 }],
+    ["1", 0, { page: 1, pages: 1, offset: 0 }],
+  ] as const)("page=%s of %i entries", async (raw, total, expected) => {
+    const { pageInfo } = await import("@/lib/repo/events");
+    expect(pageInfo(raw, total, 50)).toEqual(expected);
+  });
+});

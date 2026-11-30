@@ -1,4 +1,4 @@
-import { desc, inArray, lt } from "drizzle-orm";
+import { count, desc, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { events, type ActivityEvent, type EventKind, type EventLevel } from "@/lib/db/schema";
 import { getSetting, setSetting } from "./settings";
@@ -14,16 +14,32 @@ export async function logEvent(db: Db, e: NewEvent, at: number = Date.now()): Pr
   await db.insert(events).values({ ...e, source: e.source ?? null, at });
 }
 
+const problems = (problemsOnly?: boolean) => (problemsOnly ? inArray(events.level, ["warn", "error"]) : undefined);
+
 export async function listEvents(
   db: Db,
-  opts: { problemsOnly?: boolean; limit?: number } = {},
+  opts: { problemsOnly?: boolean; limit?: number; offset?: number } = {},
 ): Promise<ActivityEvent[]> {
   return db
     .select()
     .from(events)
-    .where(opts.problemsOnly ? inArray(events.level, ["warn", "error"]) : undefined)
+    .where(problems(opts.problemsOnly))
     .orderBy(desc(events.at), desc(events.id))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
+}
+
+export async function countEvents(db: Db, opts: { problemsOnly?: boolean } = {}): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(events).where(problems(opts.problemsOnly));
+  return row.n;
+}
+
+/** Turn a ?page= value into a valid page (1-based, clamped to the last page) and its row offset. */
+export function pageInfo(raw: string | undefined, total: number, pageSize: number) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const asked = Number.parseInt(raw ?? "", 10);
+  const page = Number.isFinite(asked) && asked >= 1 ? Math.min(asked, pages) : 1;
+  return { page, pages, offset: (page - 1) * pageSize };
 }
 
 /** Delete events older than the retention window; returns how many were removed. */
