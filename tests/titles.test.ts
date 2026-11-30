@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { isRelevantTitle } from "@/lib/titles";
+
+describe("isRelevantTitle", () => {
+  it.each([
+    ["Senior Frontend Engineer", true],
+    ["Full-Stack Developer (React/Node)", true],
+    ["Front End Developer", true],
+    ["Fullstack Software Engineer", true],
+    ["UI Engineer", true],
+    ["React Developer", true],
+    ["Web Developer", true],
+    ["Software Engineer, Frontend", true],
+    ["Software Engineer - Web Platform", true],
+    ["Design Engineer", false],
+    ["UI Designer", false],
+    ["UX/UI Designer & Engineer", true],
+    ["Engineering Manager, Frontend", false],
+    ["Staff iOS Engineer", false],
+    ["Product Designer", false],
+    ["Frontend Engineering Intern", false],
+    ["Director of Web Engineering", false],
+    ["Principal Frontend Engineer", false],
+    ["Android Engineer", false],
+    ["Backend Engineer (Go)", false],
+    ["QA Engineer, Web", false],
+    ["Head of Frontend", false],
+    ["Software Engineer", false],
+  ] as const)("%s → %s", (title, expected) => {
+    expect(isRelevantTitle(title)).toBe(expected);
+  });
+});

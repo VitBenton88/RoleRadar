@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { scores } from "@/lib/db/schema";
+import type { NormalizedJob } from "@/lib/pipeline/normalize";
+import { getJob, listJobs, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
+import { testDb } from "../helpers/db";
+
+function job(over: Partial<NormalizedJob> = {}): NormalizedJob & { locClass: "remote_us" } {
+  return {
+    source: "greenhouse",
+    company: "Acme",
+    title: "Frontend Engineer",
+    locationText: "Remote - US",
+    remote: true,
+    description: "Build UIs",
+    applyUrl: "https://boards.greenhouse.io/acme/jobs/1",
+    ats: "greenhouse",
+    postedAt: 1000,
+    locClass: "remote_us",
+    ...over,
+  };
+}
+
+describe("upsertJobs", () => {
+  it("inserts new jobs as status new", async () => {
+    const db = await testDb();
+    expect(await upsertJobs(db, [job()], 5000)).toEqual({ inserted: 1, updated: 0 });
+    const [row] = await listJobs(db, {});
+    expect(row.status).toBe("new");
+    expect(row.firstSeenAt).toBe(5000);
+    expect(row.sources).toEqual(["greenhouse"]);
+  });
+
+  it("re-seeing a job merges sources without resetting it", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job()], 5000);
+    const [first] = await listJobs(db, {});
+    await setJobStatus(db, first.id, "seen");
+
+    const res = await upsertJobs(db, [job({ source: "remotive", company: " ACME " })], 9000);
+    expect(res).toEqual({ inserted: 0, updated: 1 });
+
+    const all = await listJobs(db, {});
+    expect(all).toHaveLength(1);
+    expect(all[0].sources).toEqual(["greenhouse", "remotive"]);
+    expect(all[0].status).toBe("seen");
+    expect(all[0].firstSeenAt).toBe(5000);
+  });
+
+  it("does not duplicate a source on repeat polls", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job()], 1);
+    await upsertJobs(db, [job()], 2);
+    expect((await listJobs(db, {}))[0].sources).toEqual(["greenhouse"]);
+  });
+
+  it("collapses duplicates inside one batch", async () => {
+    const db = await testDb();
+    expect(await upsertJobs(db, [job(), job({ source: "hn" })], 1)).toEqual({ inserted: 1, updated: 1 });
+    expect((await listJobs(db, {}))[0].sources).toEqual(["greenhouse", "hn"]);
+  });
+});
+
+describe("listJobs", () => {
+  it("sorts by score desc with unscored last, then newest first, and filters", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job({ title: "A Frontend" })], 1);
+    await upsertJobs(db, [job({ title: "B Frontend" })], 2);
+    await upsertJobs(db, [job({ title: "C Frontend", locationText: "Miami, FL" }) as never], 3);
+    const byTitle = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
+    await db.insert(scores).values([
+      { jobId: byTitle["A Frontend"], score: 90, reasons: [], redFlags: [], model: "t", createdAt: 1 },
+      { jobId: byTitle["B Frontend"], score: 60, reasons: [], redFlags: [], model: "t", createdAt: 1 },
+    ]);
+
+    expect((await listJobs(db, {})).map((j) => j.title)).toEqual(["A Frontend", "B Frontend", "C Frontend"]);
+    expect((await listJobs(db, { minScore: 70 })).map((j) => j.title)).toEqual(["A Frontend"]);
+    expect((await listJobs(db, { since: 2 })).map((j) => j.title)).toEqual(["C Frontend"]);
+    expect((await listJobs(db, { q: "b front" })).map((j) => j.title)).toEqual(["B Frontend"]);
+    expect((await listJobs(db, {}))[0].score).toBe(90);
+  });
+
+  it("getJob returns null for a missing id", async () => {
+    expect(await getJob(await testDb(), 999)).toBeNull();
+  });
+});
