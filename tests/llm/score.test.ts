@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
+import { jobs, scores } from "@/lib/db/schema";
+import { createRateLimiter } from "@/lib/llm/rateLimit";
+import type { Llm } from "@/lib/llm";
+import { buildScorePrompt } from "@/lib/llm/prompts";
+import { scorePending } from "@/lib/pipeline/score";
+import { saveProfile } from "@/lib/repo/profile";
+import { upsertJobs } from "@/lib/repo/jobs";
+import { testDb } from "../helpers/db";
+
+const job = (title: string, locClass: "remote_us" | "unknown" | "reject" = "remote_us", locationText = "Remote - US") => ({
+  source: "t",
+  company: "Acme",
+  title,
+  locationText,
+  remote: false,
+  description: "React, TypeScript",
+  applyUrl: "https://x/" + title,
+  ats: "other" as const,
+  postedAt: null,
+  locClass,
+});
+
+function fakeLlm(reply: (prompt: string) => unknown): Llm & { calls: string[] } {
+  const calls: string[] = [];
+  return {
+    name: "fake",
+    calls,
+    async json<T>(prompt: string) {
+      calls.push(prompt);
+      const r = reply(prompt);
+      if (r instanceof Error) throw r;
+      return r as T;
+    },
+  };
+}
+
+async function dbWithResume() {
+  const db = await testDb();
+  await saveProfile(db, { fullName: "Vit", resumeText: "Fullstack dev, React, Next.js" });
+  return db;
+}
+
+describe("scorePending", () => {
+  it("writes a score row from the LLM reply", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("Frontend Engineer")]);
+    const llm = fakeLlm(() => ({ score: 91, reasons: ["a", "b"], redFlags: [], salary: null }));
+
+    expect(await scorePending(db, llm)).toEqual({ scored: 1, skipped: null, failed: 0 });
+    const [row] = await db.select().from(scores);
+    expect(row).toMatchObject({ score: 91, reasons: ["a", "b"], model: "fake" });
+  });
+
+  it("429 or bad JSON leaves job unscored", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
+    const bad = fakeLlm((p) => (p.includes("A Frontend") ? new Error("429 RESOURCE_EXHAUSTED") : { score: "high" }));
+
+    expect(await scorePending(db, bad)).toEqual({ scored: 0, skipped: null, failed: 2 });
+    expect(await db.select().from(scores)).toHaveLength(0);
+
+    const good = fakeLlm(() => ({ score: 70, reasons: ["ok"], redFlags: [], salary: null }));
+    expect(await scorePending(db, good)).toMatchObject({ scored: 2, failed: 0 });
+  });
+
+  it("no resume skips scoring", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job("Frontend Engineer")]);
+    const llm = fakeLlm(() => ({ score: 1, reasons: [], redFlags: [], salary: null }));
+    expect(await scorePending(db, llm)).toEqual({ scored: 0, skipped: "no_resume", failed: 0 });
+    expect(llm.calls).toHaveLength(0);
+  });
+
+  it("skips when no LLM is configured (no API key)", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("Frontend Engineer")]);
+    expect(await scorePending(db, null)).toEqual({ scored: 0, skipped: "no_llm", failed: 0 });
+  });
+
+  it("asks about unknown locations and drops jobs the LLM rejects", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("Frontend Engineer", "unknown", "N/A")]);
+    const llm = fakeLlm(() => ({ score: 80, reasons: ["x"], redFlags: [], salary: null, locClass: "reject" }));
+
+    await scorePending(db, llm);
+    expect(llm.calls[0]).toMatch(/location/i);
+    const [row] = await db.select().from(jobs);
+    expect(row.locClass).toBe("reject");
+    expect(await db.select().from(scores)).toHaveLength(0);
+  });
+
+  it("stores the resolved location for unknown jobs it keeps", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("Frontend Engineer", "unknown", "United States")]);
+    const llm = fakeLlm(() => ({ score: 75, reasons: ["x"], redFlags: [], salary: null, locClass: "remote_us" }));
+    await scorePending(db, llm);
+    const [row] = await db.select().from(jobs).where(eq(jobs.title, "Frontend Engineer"));
+    expect(row.locClass).toBe("remote_us");
+    expect(await db.select().from(scores)).toHaveLength(1);
+  });
+
+  it("clamps and rounds scores into 0–100", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("Frontend Engineer")]);
+    await scorePending(db, fakeLlm(() => ({ score: 104.6, reasons: [], redFlags: [], salary: null })));
+    expect((await db.select().from(scores))[0].score).toBe(100);
+  });
+
+  it("never scores rejected or dismissed jobs", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("Frontend Engineer", "reject")]);
+    const llm = fakeLlm(() => ({ score: 50, reasons: [], redFlags: [], salary: null }));
+    expect(await scorePending(db, llm)).toMatchObject({ scored: 0 });
+    expect(llm.calls).toHaveLength(0);
+  });
+});
+
+describe("buildScorePrompt", () => {
+  it("states the eligibility rule and the candidate focus", () => {
+    const p = buildScorePrompt("RESUME", { needsSponsorship: false, salaryMin: 120000, workAuth: "US citizen" }, job("FE"), false);
+    expect(p).toContain("RESUME");
+    expect(p).toMatch(/fullstack developer with a frontend focus/i);
+    expect(p).toMatch(/Miami-Dade, Broward, or Palm Beach/);
+    expect(p).not.toMatch(/"locClass"/);
+  });
+});
+
+describe("createRateLimiter", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("spaces calls at least 60000/rpm ms apart", async () => {
+    vi.useFakeTimers();
+    const limit = createRateLimiter(60);
+    const start = Date.now();
+    const done: number[] = [];
+    const all = Promise.all([1, 2, 3].map(() => limit(async () => done.push(Date.now() - start))));
+    await vi.runAllTimersAsync();
+    await all;
+    expect(done).toEqual([0, 1000, 2000]);
+  });
+
+  it("keeps going after a call throws", async () => {
+    const limit = createRateLimiter(60_000);
+    await expect(limit(async () => Promise.reject(new Error("x")))).rejects.toThrow("x");
+    expect(await limit(async () => 2)).toBe(2);
+  });
+});
