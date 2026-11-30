@@ -1,36 +1,133 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RoleRadar
 
-## Getting Started
+A local, single-user job radar. A background worker watches company job boards and aggregators for **frontend and fullstack roles** that are either **remote in the US** or **hybrid/onsite in South Florida** (Miami-Dade, Broward, Palm Beach). It scores each new posting against your resume with Gemini, and a dashboard shows you what's new and worth applying to.
 
-First, run the development server:
+It runs entirely on your machine. There's no hosted service and no account, and the data stays in a local SQLite file.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## How it works
+
+```
+ sources ──► title + location filter ──► dedupe into SQLite ──► AI fit score ──► dashboard
+ (worker)        (lib/titles.ts,            (data/roleradar.db)    (Gemini, free    (Next.js app)
+                  lib/location.ts)                                  tier)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+**Two processes share one database:**
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Worker** (`worker/index.ts`): a long-running Node process. On a schedule it fetches jobs, filters them, stores new ones, scores them and writes an activity log. It sends a heartbeat every minute so the dashboard knows it's alive.
+- **Web app** (Next.js 16): Dashboard, Jobs, Activity and Settings pages. It only reads and updates the database, and it listens on `127.0.0.1` only.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Sources:**
 
-## Learn More
+| Source | What | How often |
+|---|---|---|
+| Greenhouse, Lever, Ashby, Workable | Every open job at each watched company (`data/seed-companies.json`, plus companies discovered automatically) | Every 20 min |
+| Remotive, RemoteOK | Remote software-dev feeds | Hourly |
+| Hacker News "Who is hiring?" | Current month's thread | Daily, 9am |
+| JSearch (Google for Jobs via RapidAPI) | LinkedIn, Indeed, ZipRecruiter, Glassdoor and more, from 5 searches | Daily, 8am |
 
-To learn more about Next.js, take a look at the following resources:
+**Filtering and scoring:**
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **Titles** must look frontend, fullstack, UI, React, Vue or web, and not manager, staff, intern, mobile or QA.
+- **Locations** are classified as Remote US, South Florida, Unknown (the AI decides) or rejected.
+- **Scoring** only covers postings from the last 14 days, freshest first.
+- **Companies are discovered automatically.** When a JSearch result links to a company's own Greenhouse, Lever, Ashby or Workable board, that company is added to the watchlist.
+- **Closed jobs are retired.** A job that disappears from its company's board is marked closed.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+**AI scoring** uses Gemini's free tier through a fallback chain (`gemini-3.8-flash` → … → `gemini-3.1-flash-lite`). Free quotas are per model, so when one model is overloaded or out of today's quota, the next one is tried. A model that has used its daily quota is skipped until midnight Pacific.
 
-## Deploy on Vercel
+## Setup
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Requires Node.js 22 or newer (developed on Node 26).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm install
+cp .env.example .env.local   # then fill in the keys below
+npm run dev:all              # web app + worker together
+```
+
+Open http://127.0.0.1:3000, go to **Settings**, fill in your profile and upload your resume PDF. Scoring starts after the next worker run.
+
+### API keys (both free)
+
+| Variable | Where to get it | Used for |
+|---|---|---|
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) | Fit scores |
+| `RAPIDAPI_KEY` | [JSearch on RapidAPI](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch): subscribe to the free Basic plan | LinkedIn/Indeed results |
+
+Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI_KEY`, JSearch is skipped.
+
+### Optional settings (`.env.local`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GEMINI_MODELS` | the 5-model chain | Comma-separated models to try, in order |
+| `GEMINI_MODEL` | none | Move one model to the front of the chain |
+| `GEMINI_RPM` | `4` | Requests per minute per model (free tier allows 5) |
+| `LLM_PROVIDER` | `gemini` | `ollama` to score with a local model instead |
+| `OLLAMA_MODEL` / `OLLAMA_HOST` | `llama3.1` / `http://localhost:11434` | Ollama settings |
+| `DATABASE_URL` | `file:data/roleradar.db` | SQLite file location |
+
+## Using it
+
+- **Dashboard**:
+  - The worker status line.
+  - **New since last visit**.
+  - **Queued to apply**, with Mark applied and Remove buttons.
+  - **Top matches**: scored 75+ and posted in the last 14 days.
+  - Counts and source health.
+- **Jobs**: everything that passed the filters, with search, location, score and status filters, and sorting by Newest or Best match.
+- **Activity**: what the worker did, grouped by day (runs, scoring, problems). Kept for 30 days.
+- **Keyboard** (dashboard and Jobs):
+
+  | Key | Action |
+  |---|---|
+  | `j` / `k` | Move |
+  | `o` | Open the posting |
+  | `a` | Queue to apply |
+  | `d` | Dismiss |
+
+**Adding companies to watch:**
+
+1. Find the company's job board system and slug from a job URL, e.g. `jobs.lever.co/acme/…` is `lever` / `acme`.
+2. Add `{ "name": "Acme", "ats": "lever", "slug": "acme" }` to `data/seed-companies.json`.
+3. Restart the worker.
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `npm run dev:all` | Web app and worker together (Ctrl+C stops both) |
+| `npm run dev` / `npm run worker` | Each one alone |
+| `npm run worker -- --once <source\|all>` | Run one source (and scoring) once, then exit, e.g. `--once remotive` |
+| `npm test` | Vitest suite (in-memory SQLite, recorded fixtures, no network) |
+| `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
+| `npm run db:generate` | Create a migration after changing `lib/db/schema.ts` |
+
+The worker doesn't reload code changes, so restart it after pulling updates. Migrations apply automatically on start.
+
+## Limits and notes
+
+- **It only runs while your machine is awake** and `npm run dev:all` is running. A missed JSearch run catches up on the next start.
+- **Free-tier quotas:**
+  - Gemini's daily caps are small, so scoring can pause until midnight Pacific.
+  - JSearch allows about 200 requests a month. RoleRadar uses about 155 and stops at 190.
+- **Privacy:** scoring sends your resume text and job descriptions to Google. On the free tier, Google may use that data to improve its products. `data/` (database and resume) and `.env.local` are git-ignored.
+- **LinkedIn and Indeed are never scraped.** They're reached only through JSearch.
+- **Applying is manual for now.** Prefilled applications and auto-apply are designed but not built.
+
+## Project layout
+
+```
+app/                Next.js pages and API routes (dashboard, jobs, activity, settings)
+components/         UI components (job list, status line, badges)
+lib/sources/        One adapter per job source
+lib/pipeline/       Ingest, scoring, normalization, the worker's runner
+lib/llm/            Gemini/Ollama clients, model fallback, prompts, rate limiting
+lib/repo/           Database queries
+lib/db/             Drizzle schema and client
+worker/index.ts     The scheduler
+drizzle/            SQL migrations
+tests/              Vitest tests and recorded fixtures
+docs/superpowers/   Original design spec and implementation plan
+```
