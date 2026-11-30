@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { classifyLocation } from "@/lib/location";
+
+describe("classifyLocation", () => {
+  it.each([
+    // from the plan
+    ["Remote - US", undefined, "remote_us"],
+    ["Remote (EMEA)", undefined, "reject"],
+    ["Fort Lauderdale, FL (Hybrid)", undefined, "south_florida"],
+    ["Orlando, FL", undefined, "reject"],
+    ["New York, NY; Remote - US", undefined, "remote_us"],
+    ["Toronto or Miami, FL", undefined, "south_florida"],
+    ["Remote", undefined, "remote_us"],
+    ["Remote, Canada", undefined, "reject"],
+    ["Boca Raton, Florida", undefined, "south_florida"],
+    ["United States", true, "remote_us"],
+    ["", undefined, "unknown"],
+    // extra real-world shapes
+    ["Remote - US or Canada", undefined, "remote_us"],
+    ["Remote (USA)", undefined, "remote_us"],
+    ["Anywhere in the United States", undefined, "remote_us"],
+    ["Remote - LATAM", undefined, "reject"],
+    ["Remote, Europe", undefined, "reject"],
+    ["San Francisco, CA", undefined, "reject"],
+    ["Ft. Lauderdale, FL", undefined, "south_florida"],
+    ["Miami", undefined, "south_florida"],
+    ["West Palm Beach, FL - Hybrid", undefined, "south_florida"],
+    ["Broward County, Florida", undefined, "south_florida"],
+    ["Hybrid - Doral, FL", undefined, "south_florida"],
+    ["Miami, FL | Remote (UK)", undefined, "south_florida"],
+    ["United States", undefined, "unknown"],
+    ["Multiple Locations", undefined, "unknown"],
+    ["London, UK", true, "reject"],
+    ["Remote - India", undefined, "reject"],
+    ["North America", true, "remote_us"],
+    ["", true, "unknown"], // remote flag alone may be worldwide; let the LLM decide
+  ] as const)("%j (remote=%s) → %s", (text, remote, expected) => {
+    expect(classifyLocation(text, remote)).toBe(expected);
+  });
+});
