@@ -1,20 +1,29 @@
-import { and, desc, eq, isNull, ne, notInArray } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores } from "@/lib/db/schema";
+import { freshSince, postedOrSeen } from "@/lib/freshness";
 import { getLlm, type Llm } from "@/lib/llm";
 import { buildScorePrompt, fitScoreSchema } from "@/lib/llm/prompts";
 import { getProfile } from "@/lib/repo/profile";
 
 export type ScoreResult = {
   scored: number;
-  /** busy: another pass is running; rate_limited: the provider said 429, so the batch stopped early. */
-  skipped: "no_resume" | "no_llm" | "busy" | "rate_limited" | null;
+  /**
+   * busy: another pass is running. rate_limited (429) / unavailable (503, model overloaded):
+   * the batch stopped early and the rest are retried next cycle.
+   */
+  skipped: "no_resume" | "no_llm" | "busy" | "rate_limited" | "unavailable" | null;
   failed: number;
 };
 
 const RATE_LIMIT_RE = /\b429\b|RESOURCE_EXHAUSTED|rate limit|quota/i;
-export const isRateLimit = (err: unknown) => RATE_LIMIT_RE.test(err instanceof Error ? err.message : String(err));
+const UNAVAILABLE_RE = /\b503\b|UNAVAILABLE|high demand|overloaded/i;
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+export const isRateLimit = (err: unknown) => RATE_LIMIT_RE.test(message(err));
+export const isUnavailable = (err: unknown) => UNAVAILABLE_RE.test(message(err));
+
+export type ScoreOptions = { limit?: number; now?: number; onError?: (jobId: number, err: unknown) => void };
 
 // Overlapping cron ticks each call scorePending; only one pass may run at a time.
 let running = false;
@@ -28,13 +37,13 @@ const reply = z.object({
 });
 
 /**
- * Score jobs that have no score yet. Failures (quota, bad JSON) write nothing,
+ * Score jobs posted in the last FRESH_DAYS that have no score yet, freshest first. Failures (quota, bad JSON) write nothing,
  * so the job is retried on the next cycle.
  */
 export async function scorePending(
   db: Db,
   llm: Llm | null = getLlm(),
-  opts: { limit?: number; onError?: (jobId: number, err: unknown) => void } = {},
+  opts: ScoreOptions = {},
 ): Promise<ScoreResult> {
   if (running) return { scored: 0, skipped: "busy", failed: 0 };
   running = true;
@@ -48,7 +57,7 @@ export async function scorePending(
 async function scoreBatch(
   db: Db,
   llm: Llm | null,
-  opts: { limit?: number; onError?: (jobId: number, err: unknown) => void },
+  opts: ScoreOptions,
 ): Promise<ScoreResult> {
   const profile = await getProfile(db);
   if (!profile?.resumeText) return { scored: 0, skipped: "no_resume", failed: 0 };
@@ -58,8 +67,15 @@ async function scoreBatch(
     .select({ job: jobs })
     .from(jobs)
     .leftJoin(scores, eq(scores.jobId, jobs.id))
-    .where(and(isNull(scores.jobId), ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"])))
-    .orderBy(desc(jobs.firstSeenAt))
+    .where(
+      and(
+        isNull(scores.jobId),
+        ne(jobs.locClass, "reject"),
+        notInArray(jobs.status, ["dismissed", "closed"]),
+        gte(postedOrSeen, freshSince(opts.now ?? Date.now())), // stale postings aren't worth the quota
+      ),
+    )
+    .orderBy(desc(postedOrSeen), desc(jobs.id))
     .limit(opts.limit ?? 25);
 
   const result: ScoreResult = { scored: 0, skipped: null, failed: 0 };
@@ -85,8 +101,13 @@ async function scoreBatch(
     } catch (err) {
       result.failed++;
       opts.onError?.(job.id, err);
+      // The rest would fail too; stop and retry next cycle.
       if (isRateLimit(err)) {
-        result.skipped = "rate_limited"; // the rest would fail too; retry next cycle
+        result.skipped = "rate_limited";
+        break;
+      }
+      if (isUnavailable(err)) {
+        result.skipped = "unavailable";
         break;
       }
     }

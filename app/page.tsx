@@ -7,7 +7,7 @@ import { VisitTracker } from "@/components/visit-tracker";
 import { appDb, requestNow } from "@/lib/db/app";
 import { timeAgo } from "@/lib/format";
 import { getLlm } from "@/lib/llm";
-import { getDashboard } from "@/lib/repo/dashboard";
+import { getDashboard, TOP_MATCH_MAX_AGE_DAYS, TOP_MATCH_MIN } from "@/lib/repo/dashboard";
 import { toListItems } from "@/lib/repo/jobs";
 
 function Notice({ children }: { children: React.ReactNode }) {
@@ -77,11 +77,32 @@ async function DashboardContent() {
         />
       </section>
 
-      <section aria-labelledby="top-heading" className="space-y-3">
-        <h2 id="top-heading" className="text-base font-semibold">
-          Top matches
+      <section aria-labelledby="queued-heading" className="space-y-3">
+        <h2 id="queued-heading" className="text-base font-semibold">
+          Queued to apply <span className="font-mono text-muted-foreground">({d.queued.length})</span>
         </h2>
-        <JobList jobs={toListItems(d.topMatches)} now={now} empty="No jobs scored 75 or higher yet." />
+        <JobList
+          jobs={toListItems(d.queued)}
+          now={now}
+          queueActions
+          empty="Nothing queued. Press a on a job to queue it here."
+        />
+      </section>
+
+      <section aria-labelledby="top-heading" className="space-y-3">
+        <div>
+          <h2 id="top-heading" className="text-base font-semibold">
+            Top matches
+          </h2>
+          <p className="text-xs text-muted-foreground">
+            Scored {TOP_MATCH_MIN}+ and posted in the last {TOP_MATCH_MAX_AGE_DAYS} days
+          </p>
+        </div>
+        <JobList
+          jobs={toListItems(d.topMatches)}
+          now={now}
+          empty={`No jobs scored ${TOP_MATCH_MIN}+ in the last ${TOP_MATCH_MAX_AGE_DAYS} days.`}
+        />
       </section>
 
       <section aria-label="Stats" className="grid grid-cols-3 gap-3">

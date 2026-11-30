@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, like, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
+import { postedOrSeen } from "@/lib/freshness";
 import { dedupeHash, type NormalizedJob } from "@/lib/pipeline/normalize";
 
 export type JobWithScore = Job & {
@@ -24,7 +25,13 @@ export type ListJobsOptions = {
   locClass?: LocClass;
   q?: string;
   limit?: number;
+  /** Only jobs posted (or, when undated, first seen) at or after this time. */
+  postedSince?: number;
+  /** score (default): best match first. newest: most recently posted first. */
+  sort?: JobSort;
 };
+
+export type JobSort = "score" | "newest";
 
 type Incoming = NormalizedJob & { locClass: LocClass; companyId?: number | null };
 
@@ -85,6 +92,7 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobW
   if (opts.status) where.push(inArray(jobs.status, ([] as JobStatus[]).concat(opts.status)));
   if (opts.since !== undefined) where.push(gt(jobs.firstSeenAt, opts.since));
   if (opts.minScore !== undefined) where.push(gte(scores.score, opts.minScore));
+  if (opts.postedSince !== undefined) where.push(gte(postedOrSeen, opts.postedSince));
   // Rejected jobs (e.g. the LLM ruled an "unknown" location ineligible) are hidden unless asked for.
   where.push(opts.locClass ? eq(jobs.locClass, opts.locClass) : ne(jobs.locClass, "reject"));
   for (const word of (opts.q ?? "").trim().split(/\s+/).filter(Boolean)) {
@@ -96,7 +104,11 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobW
     .from(jobs)
     .leftJoin(scores, eq(scores.jobId, jobs.id))
     .where(where.length ? and(...where) : undefined)
-    .orderBy(sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id))
+    .orderBy(
+      ...(opts.sort === "newest"
+        ? [desc(postedOrSeen), asc(jobs.id)]
+        : [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)]),
+    )
     .limit(opts.limit ?? 500);
   return rows as JobWithScore[];
 }

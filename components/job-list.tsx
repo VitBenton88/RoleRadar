@@ -5,11 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { LocChip } from "@/components/loc-chip";
 import { ScoreBadge } from "@/components/score-badge";
+import { Button } from "@/components/ui/button";
 import type { JobListItem } from "@/lib/repo/jobs";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-async function patchStatus(id: number, status: "seen" | "dismissed" | "queued"): Promise<boolean> {
+type Status = "seen" | "dismissed" | "queued" | "applied";
+
+async function patchStatus(id: number, status: Status): Promise<boolean> {
   try {
     const res = await fetch(`/api/jobs/${id}`, {
       method: "PATCH",
@@ -29,11 +32,14 @@ export function JobList({
   jobs: initial,
   now,
   keyboard = false,
+  queueActions = false,
   empty,
 }: {
   jobs: JobListItem[];
   now: number;
   keyboard?: boolean;
+  /** Rows get "Mark applied" / "Remove" buttons and leave the list when either is used. */
+  queueActions?: boolean;
   empty: string;
 }) {
   const [jobs, setJobs] = useState(initial);
@@ -42,13 +48,14 @@ export function JobList({
   const rows = useRef<(HTMLLIElement | null)[]>([]);
 
   /** Apply a status change optimistically; undo it if the server didn't save it. */
-  async function change(job: JobListItem, status: "seen" | "dismissed" | "queued") {
+  async function change(job: JobListItem, status: Status) {
+    const leaves = status === "dismissed" || (queueActions && status !== "queued");
     const before = jobs;
     setError(null);
     setJobs((js) =>
-      status === "dismissed" ? js.filter((j) => j.id !== job.id) : js.map((j) => (j.id === job.id ? { ...j, status } : j)),
+      leaves ? js.filter((j) => j.id !== job.id) : js.map((j) => (j.id === job.id ? { ...j, status } : j)),
     );
-    if (status === "dismissed") setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
+    if (leaves) setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
     if (!(await patchStatus(job.id, status))) {
       setJobs(before);
       setError(`Couldn't save "${job.title}" as ${status}. Try again.`);
@@ -132,6 +139,21 @@ export function JobList({
               {job.status === "queued" && <span className="text-amber-600 dark:text-amber-400">queued</span>}
             </div>
           </div>
+          {queueActions && (
+            <div className="flex shrink-0 items-center gap-1">
+              <Button size="sm" variant="outline" onClick={() => void change(job, "applied")}>
+                Mark applied
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Remove ${job.title} from the queue`}
+                onClick={() => void change(job, "seen")}
+              >
+                Remove
+              </Button>
+            </div>
+          )}
           <a
             href={job.applyUrl}
             target="_blank"

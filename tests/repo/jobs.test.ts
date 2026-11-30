@@ -87,6 +87,33 @@ describe("listJobs", () => {
     expect((await listJobs(db, {}))[0].score).toBe(90);
   });
 
+  it("sort newest orders by posted date, falling back to first seen, ignoring score", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job({ title: "Old Frontend", postedAt: 1_000 })], 50_000);
+    await upsertJobs(db, [job({ title: "Fresh Frontend", postedAt: 9_000 })], 50_000);
+    await upsertJobs(db, [job({ title: "Undated Frontend", postedAt: null })], 5_000);
+    const byTitle = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
+    await db.insert(scores).values({ jobId: byTitle["Old Frontend"], score: 99, reasons: [], redFlags: [], model: "t", createdAt: 1 });
+
+    expect((await listJobs(db, { sort: "newest" })).map((j) => j.title)).toEqual([
+      "Fresh Frontend",
+      "Undated Frontend",
+      "Old Frontend",
+    ]);
+    expect((await listJobs(db, { sort: "score" }))[0].title).toBe("Old Frontend");
+  });
+
+  it("postedSince keeps jobs posted (or, if undated, first seen) at or after the cutoff", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job({ title: "Old Frontend", postedAt: 100 })], 900);
+    await upsertJobs(db, [job({ title: "New Frontend", postedAt: 600 })], 900);
+    await upsertJobs(db, [job({ title: "Undated Frontend", postedAt: null })], 700);
+    expect((await listJobs(db, { postedSince: 500, sort: "newest" })).map((j) => j.title)).toEqual([
+      "Undated Frontend",
+      "New Frontend",
+    ]);
+  });
+
   it("getJob returns null for a missing id", async () => {
     expect(await getJob(await testDb(), 999)).toBeNull();
   });

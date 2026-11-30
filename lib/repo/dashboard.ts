@@ -1,5 +1,6 @@
 import { and, count, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
+import { FRESH_DAYS, freshSince, postedOrSeen } from "@/lib/freshness";
 import { jobs, scores } from "@/lib/db/schema";
 import { listJobs, type JobWithScore } from "./jobs";
 import { getProfile } from "./profile";
@@ -7,12 +8,16 @@ import { latestRuns } from "./runs";
 import { getSetting, setSetting } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
+/** Top matches only shows postings this fresh; older ones are still on the Jobs page. */
+export const TOP_MATCH_MAX_AGE_DAYS = FRESH_DAYS;
 
 export type SourceHealth = { source: string; lastRunAt: number; ok: boolean; error: string | null };
 
 export type Dashboard = {
   newSinceVisit: JobWithScore[];
   topMatches: JobWithScore[];
+  /** Jobs you queued to apply to, at any age. */
+  queued: JobWithScore[];
   counts: { new: number; unscored: number; scoredToday: number };
   sourceHealth: SourceHealth[];
   needsResume: boolean;
@@ -25,9 +30,15 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
   const visible = and(ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"]));
 
-  const [newSinceVisit, topMatches, profile, runs, [newCount], [unscored], [scoredToday]] = await Promise.all([
-    listJobs(db, { since: lastVisitAt ?? undefined, status: ["new", "seen", "queued", "applied"], limit: 100 }),
-    listJobs(db, { minScore: TOP_MATCH_MIN, status: ["new", "seen"], limit: 10 }),
+  const [newSinceVisit, topMatches, queued, profile, runs, [newCount], [unscored], [scoredToday]] = await Promise.all([
+    listJobs(db, { since: lastVisitAt ?? undefined, status: ["new", "seen", "applied"], limit: 100 }),
+    listJobs(db, {
+      minScore: TOP_MATCH_MIN,
+      status: ["new", "seen"],
+      postedSince: freshSince(now),
+      limit: 10,
+    }),
+    listJobs(db, { status: "queued", limit: 50 }),
     getProfile(db),
     latestRuns(db),
     db.select({ n: count() }).from(jobs).where(and(visible, eq(jobs.status, "new"))),
@@ -35,13 +46,14 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
       .select({ n: count() })
       .from(jobs)
       .leftJoin(scores, eq(scores.jobId, jobs.id))
-      .where(and(visible, isNull(scores.jobId))),
+      .where(and(visible, isNull(scores.jobId), gte(postedOrSeen, freshSince(now)))),
     db.select({ n: count() }).from(scores).where(gte(scores.createdAt, startOfToday)),
   ]);
 
   return {
     newSinceVisit,
     topMatches,
+    queued,
     counts: { new: newCount.n, unscored: unscored.n, scoredToday: scoredToday.n },
     sourceHealth: runs
       .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))

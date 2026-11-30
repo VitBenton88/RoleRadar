@@ -9,7 +9,11 @@ export interface Llm {
 }
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.8-flash";
-const GEMINI_RPM = 10; // well under the free-tier per-minute limit
+/** Requests per minute. The free tier allows 5/min for Flash models, so default just under it. */
+export function geminiRpm(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.GEMINI_RPM);
+  return Number.isFinite(n) && n > 0 ? n : 4;
+}
 
 let cached: Llm | null | undefined;
 
@@ -25,7 +29,7 @@ export function getLlm(): Llm | null {
       ? createGemini({
           apiKey,
           model: process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL,
-          limit: createRateLimiter(GEMINI_RPM),
+          limit: createRateLimiter(geminiRpm()),
         })
       : null;
   }

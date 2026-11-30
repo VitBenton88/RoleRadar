@@ -77,6 +77,32 @@ describe("getDashboard", () => {
     expect((await getDashboard(db, T)).topMatches).toEqual([]);
   });
 
+  it("top matches leave out postings older than 14 days", async () => {
+    const db = await testDb();
+    const DAY = 86_400_000;
+    const now = 100 * DAY;
+    await upsertJobs(db, [{ ...job("Stale Frontend"), postedAt: now - 15 * DAY }], now);
+    await upsertJobs(db, [{ ...job("Fresh Frontend"), postedAt: now - 3 * DAY }], now);
+    await upsertJobs(db, [job("Undated Old Frontend")], now - 20 * DAY); // no postedAt: first seen 20 days ago
+    for (const t of ["Stale Frontend", "Fresh Frontend", "Undated Old Frontend"]) {
+      await db.insert(scores).values({ jobId: await idOf(db, t), score: 95, reasons: [], redFlags: [], model: "t", createdAt: now });
+    }
+    expect((await getDashboard(db, now)).topMatches.map((j) => j.title)).toEqual(["Fresh Frontend"]);
+  });
+
+  it("lists queued jobs at any age and score, best score first", async () => {
+    const db = await seeded();
+    await upsertJobs(db, [{ ...job("Ancient Frontend"), postedAt: 1 }], T);
+    const ancient = await idOf(db, "Ancient Frontend");
+    const old = await idOf(db, "Old Frontend");
+    await db.insert(scores).values({ jobId: old, score: 60, reasons: [], redFlags: [], model: "t", createdAt: T });
+    await setJobStatus(db, ancient, "queued"); // unscored
+    await setJobStatus(db, old, "queued");
+    const d = await getDashboard(db, T + 100 * 86_400_000);
+    expect(d.queued.map((j) => j.title)).toEqual(["Old Frontend", "Ancient Frontend"]);
+    expect(d.newSinceVisit.map((j) => j.title)).not.toContain("Old Frontend");
+  });
+
   it("needsResume is true until a resume is uploaded", async () => {
     const db = await seeded();
     expect((await getDashboard(db, T)).needsResume).toBe(true);
@@ -91,6 +117,15 @@ describe("getDashboard", () => {
     await db.insert(scores).values({ jobId: oldId, score: 50, reasons: [], redFlags: [], model: "t", createdAt: startOfToday + 1 });
     const d = await getDashboard(db, T + 10);
     expect(d.counts).toEqual({ new: 2, unscored: 1, scoredToday: 1 });
+  });
+
+  it("only counts fresh jobs as waiting for a score", async () => {
+    const db = await testDb();
+    const DAY = 86_400_000;
+    const now = 100 * DAY;
+    await upsertJobs(db, [{ ...job("Stale Frontend"), postedAt: now - 20 * DAY }], now);
+    await upsertJobs(db, [{ ...job("Fresh Frontend"), postedAt: now - DAY }], now);
+    expect((await getDashboard(db, now)).counts.unscored).toBe(1);
   });
 
   it("sourceHealth returns the latest run per source", async () => {

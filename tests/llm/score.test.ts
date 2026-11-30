@@ -55,8 +55,9 @@ describe("scorePending", () => {
 
   it("429 or bad JSON leaves job unscored", async () => {
     const db = await dbWithResume();
-    await upsertJobs(db, [job("A Frontend")], 2); // newest first: A (bad JSON) then B (429)
-    await upsertJobs(db, [job("B Frontend")], 1);
+    const now = Date.now();
+    await upsertJobs(db, [job("A Frontend")], now); // newest first: A (bad JSON) then B (429)
+    await upsertJobs(db, [job("B Frontend")], now - 1000);
     const bad = fakeLlm((p) => (p.includes("B Frontend") ? new Error("429 RESOURCE_EXHAUSTED") : { score: "high" }));
 
     expect(await scorePending(db, bad)).toEqual({ scored: 0, skipped: "rate_limited", failed: 2 });
@@ -74,6 +75,16 @@ describe("scorePending", () => {
     expect(limited.calls).toHaveLength(1);
   });
 
+  it("stops the batch when the model is overloaded (503), like a rate limit", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
+    const overloaded = fakeLlm(
+      () => new Error('{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}'),
+    );
+    expect(await scorePending(db, overloaded)).toEqual({ scored: 0, skipped: "unavailable", failed: 1 });
+    expect(overloaded.calls).toHaveLength(1);
+  });
+
   it("overlapping runs never score the same job twice", async () => {
     const db = await dbWithResume();
     await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
@@ -87,6 +98,21 @@ describe("scorePending", () => {
     expect(slow.calls).toHaveLength(2);
     expect([a.skipped, b.skipped].sort()).toEqual(["busy", null]);
     expect(await db.select().from(scores)).toHaveLength(2);
+  });
+
+  it("skips postings older than 14 days and scores the freshest first", async () => {
+    const DAY = 86_400_000;
+    const now = 100 * DAY;
+    const db = await dbWithResume();
+    await upsertJobs(db, [{ ...job("Stale Frontend"), postedAt: now - 20 * DAY }], now);
+    await upsertJobs(db, [{ ...job("Week Old Frontend"), postedAt: now - 7 * DAY }], now);
+    await upsertJobs(db, [{ ...job("Today Frontend"), postedAt: now - 1000 }], now);
+    await upsertJobs(db, [job("Undated Stale Frontend")], now - 30 * DAY); // first seen 30 days ago
+    const llm = fakeLlm(() => ({ score: 80, reasons: [], redFlags: [], salary: null }));
+
+    expect(await scorePending(db, llm, { now })).toMatchObject({ scored: 2, failed: 0 });
+    const order = llm.calls.map((p) => p.match(/Title: (.*)/)?.[1]);
+    expect(order).toEqual(["Today Frontend", "Week Old Frontend"]);
   });
 
   it("no resume skips scoring", async () => {
@@ -150,6 +176,16 @@ describe("buildScorePrompt", () => {
     expect(p).toMatch(/fullstack developer with a frontend focus/i);
     expect(p).toMatch(/Miami-Dade, Broward, or Palm Beach/);
     expect(p).not.toMatch(/"locClass"/);
+  });
+});
+
+describe("geminiRpm", () => {
+  it("defaults under the free tier's 5 requests/minute and can be overridden", async () => {
+    const { geminiRpm } = await import("@/lib/llm");
+    expect(geminiRpm({})).toBe(4);
+    expect(geminiRpm({ GEMINI_RPM: "12" })).toBe(12);
+    expect(geminiRpm({ GEMINI_RPM: "nope" })).toBe(4);
+    expect(geminiRpm({ GEMINI_RPM: "0" })).toBe(4);
   });
 });
 
