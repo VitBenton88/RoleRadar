@@ -25,3 +25,20 @@ describe("db client", () => {
     expect(row.sources).toEqual(["greenhouse"]);
   });
 });
+
+describe("file databases", () => {
+  it("use WAL and a busy timeout so the worker and web server can share the file", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const path = await import("node:path");
+    const { sql } = await import("drizzle-orm");
+    const { getDb, migrate } = await import("@/lib/db/client");
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "rr-")), "t.db");
+    const db = getDb(`file:${file}`);
+    await migrate(db);
+    const mode = await db.get<{ journal_mode: string }>(sql`PRAGMA journal_mode`);
+    const busy = await db.transaction((tx) => tx.get<{ timeout: number }>(sql`PRAGMA busy_timeout`));
+    expect(mode.journal_mode).toBe("wal");
+    expect(Object.values(busy)[0]).toBe(5000);
+  });
+});

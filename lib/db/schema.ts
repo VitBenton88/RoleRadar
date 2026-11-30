@@ -3,7 +3,8 @@ import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core
 export type AtsName = "greenhouse" | "lever" | "ashby" | "workable";
 export type JobAts = AtsName | "other";
 export type LocClass = "remote_us" | "south_florida" | "reject" | "unknown";
-export type JobStatus = "new" | "seen" | "queued" | "applied" | "dismissed";
+/** closed: the posting disappeared from its company's board. */
+export type JobStatus = "new" | "seen" | "queued" | "applied" | "dismissed" | "closed";
 
 export const companies = sqliteTable(
   "companies",

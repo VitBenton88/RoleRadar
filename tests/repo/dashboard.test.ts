@@ -106,3 +106,24 @@ describe("getDashboard", () => {
   });
 });
 
+
+describe("markVisited", () => {
+  it("records the time the page was rendered, so jobs that arrive while it's open stay new", async () => {
+    const { markVisited } = await import("@/lib/repo/dashboard");
+    const db = await testDb();
+    await markVisited(db, T, T + 600_000); // rendered at T, left 10 minutes later
+    await upsertJobs(db, [job("Arrived While Open")], T + 300_000);
+    const d = await getDashboard(db, T + 700_000);
+    expect(d.lastVisitAt).toBe(T);
+    expect(d.newSinceVisit.map((j) => j.title)).toEqual(["Arrived While Open"]);
+  });
+
+  it("falls back to now for a missing or future render time", async () => {
+    const { markVisited } = await import("@/lib/repo/dashboard");
+    const db = await testDb();
+    await markVisited(db, undefined, T);
+    expect((await getDashboard(db, T)).lastVisitAt).toBe(T);
+    await markVisited(db, T + 999_999, T + 1);
+    expect((await getDashboard(db, T)).lastVisitAt).toBe(T + 1);
+  });
+});

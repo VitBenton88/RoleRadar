@@ -1,10 +1,10 @@
-import { and, count, eq, gte, isNull, ne } from "drizzle-orm";
+import { and, count, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores } from "@/lib/db/schema";
 import { listJobs, type JobWithScore } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
-import { getSetting } from "./settings";
+import { getSetting, setSetting } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
 
@@ -23,7 +23,7 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
   const lastVisitRaw = await getSetting(db, "lastVisitAt");
   const lastVisitAt = lastVisitRaw ? Number(lastVisitRaw) : null;
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
-  const visible = and(ne(jobs.locClass, "reject"), ne(jobs.status, "dismissed"));
+  const visible = and(ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"]));
 
   const [newSinceVisit, topMatches, profile, runs, [newCount], [unscored], [scoredToday]] = await Promise.all([
     listJobs(db, { since: lastVisitAt ?? undefined, status: ["new", "seen", "queued", "applied"], limit: 100 }),
@@ -49,4 +49,14 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
     needsResume: !profile?.resumeText,
     lastVisitAt,
   };
+}
+
+/**
+ * Record a dashboard visit as of when the page was rendered (not when it was left),
+ * so jobs ingested while the page was open still count as new next time.
+ */
+export async function markVisited(db: Db, renderedAt: unknown, now: number = Date.now()): Promise<number> {
+  const at = typeof renderedAt === "number" && Number.isFinite(renderedAt) ? Math.min(renderedAt, now) : now;
+  await setSetting(db, "lastVisitAt", String(at));
+  return at;
 }

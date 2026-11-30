@@ -9,12 +9,17 @@ import type { JobListItem } from "@/lib/repo/jobs";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-async function patchStatus(id: number, status: "seen" | "dismissed" | "queued") {
-  await fetch(`/api/jobs/${id}`, {
-    method: "PATCH",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ status }),
-  });
+async function patchStatus(id: number, status: "seen" | "dismissed" | "queued"): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/jobs/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 const isTyping = (el: EventTarget | null) =>
@@ -33,18 +38,30 @@ export function JobList({
 }) {
   const [jobs, setJobs] = useState(initial);
   const [focus, setFocus] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const rows = useRef<(HTMLLIElement | null)[]>([]);
+
+  /** Apply a status change optimistically; undo it if the server didn't save it. */
+  async function change(job: JobListItem, status: "seen" | "dismissed" | "queued") {
+    const before = jobs;
+    setError(null);
+    setJobs((js) =>
+      status === "dismissed" ? js.filter((j) => j.id !== job.id) : js.map((j) => (j.id === job.id ? { ...j, status } : j)),
+    );
+    if (status === "dismissed") setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
+    if (!(await patchStatus(job.id, status))) {
+      setJobs(before);
+      setError(`Couldn't save "${job.title}" as ${status}. Try again.`);
+    }
+  }
 
   function open(job: JobListItem, status: "seen" | "queued") {
     window.open(job.applyUrl, "_blank", "noopener,noreferrer");
-    setJobs((js) => js.map((j) => (j.id === job.id ? { ...j, status } : j)));
-    void patchStatus(job.id, status);
+    void change(job, status);
   }
 
   function dismiss(job: JobListItem) {
-    setJobs((js) => js.filter((j) => j.id !== job.id));
-    setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
-    void patchStatus(job.id, "dismissed");
+    void change(job, "dismissed");
   }
 
   useEffect(() => {
@@ -73,6 +90,12 @@ export function JobList({
   }
 
   return (
+    <>
+    {error && (
+      <p role="alert" className="mb-2 text-sm text-destructive">
+        {error}
+      </p>
+    )}
     <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60 bg-card shadow-xs">
       {jobs.map((job, i) => (
         <li
@@ -113,10 +136,7 @@ export function JobList({
             href={job.applyUrl}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => {
-              setJobs((js) => js.map((j) => (j.id === job.id ? { ...j, status: "seen" } : j)));
-              void patchStatus(job.id, "seen");
-            }}
+            onClick={() => void change(job, "seen")}
             aria-label={`Open ${job.title} at ${job.company}`}
             className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
@@ -125,6 +145,7 @@ export function JobList({
         </li>
       ))}
     </ul>
+    </>
   );
 }
 

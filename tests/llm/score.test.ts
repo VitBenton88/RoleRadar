@@ -55,14 +55,38 @@ describe("scorePending", () => {
 
   it("429 or bad JSON leaves job unscored", async () => {
     const db = await dbWithResume();
-    await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
-    const bad = fakeLlm((p) => (p.includes("A Frontend") ? new Error("429 RESOURCE_EXHAUSTED") : { score: "high" }));
+    await upsertJobs(db, [job("A Frontend")], 2); // newest first: A (bad JSON) then B (429)
+    await upsertJobs(db, [job("B Frontend")], 1);
+    const bad = fakeLlm((p) => (p.includes("B Frontend") ? new Error("429 RESOURCE_EXHAUSTED") : { score: "high" }));
 
-    expect(await scorePending(db, bad)).toEqual({ scored: 0, skipped: null, failed: 2 });
+    expect(await scorePending(db, bad)).toEqual({ scored: 0, skipped: "rate_limited", failed: 2 });
     expect(await db.select().from(scores)).toHaveLength(0);
 
     const good = fakeLlm(() => ({ score: 70, reasons: ["ok"], redFlags: [], salary: null }));
     expect(await scorePending(db, good)).toMatchObject({ scored: 2, failed: 0 });
+  });
+
+  it("stops the batch on a rate-limit error instead of burning through the rest", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("A Frontend"), job("B Frontend"), job("C Frontend")]);
+    const limited = fakeLlm(() => new Error("got status: 429 Too Many Requests. RESOURCE_EXHAUSTED"));
+    expect(await scorePending(db, limited)).toEqual({ scored: 0, skipped: "rate_limited", failed: 1 });
+    expect(limited.calls).toHaveLength(1);
+  });
+
+  it("overlapping runs never score the same job twice", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
+    const slow = fakeLlm(() => ({ score: 80, reasons: [], redFlags: [], salary: null }));
+    const slowJson = slow.json.bind(slow);
+    slow.json = async <T,>(p: string, s: object) => {
+      await new Promise((r) => setTimeout(r, 5));
+      return slowJson<T>(p, s);
+    };
+    const [a, b] = await Promise.all([scorePending(db, slow), scorePending(db, slow)]);
+    expect(slow.calls).toHaveLength(2);
+    expect([a.skipped, b.skipped].sort()).toEqual(["busy", null]);
+    expect(await db.select().from(scores)).toHaveLength(2);
   });
 
   it("no resume skips scoring", async () => {
@@ -108,9 +132,11 @@ describe("scorePending", () => {
     expect((await db.select().from(scores))[0].score).toBe(100);
   });
 
-  it("never scores rejected or dismissed jobs", async () => {
+  it("never scores rejected, dismissed or closed jobs", async () => {
     const db = await dbWithResume();
-    await upsertJobs(db, [job("Frontend Engineer", "reject")]);
+    await upsertJobs(db, [job("Frontend Engineer", "reject"), job("Closed Frontend"), job("Dismissed Frontend")]);
+    await db.update(jobs).set({ status: "closed" }).where(eq(jobs.title, "Closed Frontend"));
+    await db.update(jobs).set({ status: "dismissed" }).where(eq(jobs.title, "Dismissed Frontend"));
     const llm = fakeLlm(() => ({ score: 50, reasons: [], redFlags: [], salary: null }));
     expect(await scorePending(db, llm)).toMatchObject({ scored: 0 });
     expect(llm.calls).toHaveLength(0);

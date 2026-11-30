@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { JobAts } from "@/lib/db/schema";
+import type { JobAts, LocClass } from "@/lib/db/schema";
 
 export type NormalizedJob = {
   source: string;
@@ -22,9 +22,24 @@ const clean = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-export function dedupeHash(j: Pick<NormalizedJob, "company" | "title" | "locationText">): string {
+/** "Acme, Inc." / "Acme (YC W22)" / "acme llc" → "acme". */
+export function normalizeCompany(name: string): string {
+  return clean(name)
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[.,]/g, " ")
+    .replace(/\b(?:inc|llc|ltd|corp|corporation|co|gmbh|plc)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Identity of a role across polls and sources: company + title + location class.
+ * The location class (not the raw text) is used so "USA" on one board and "Remote - US"
+ * on another, or an edited location string, still match.
+ */
+export function dedupeHash(j: Pick<NormalizedJob, "company" | "title"> & { locClass: LocClass }): string {
   return createHash("sha1")
-    .update([j.company, j.title, j.locationText].map(clean).join("|"))
+    .update([normalizeCompany(j.company), clean(j.title), j.locClass].join("|"))
     .digest("hex");
 }
 

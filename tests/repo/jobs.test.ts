@@ -46,6 +46,14 @@ describe("upsertJobs", () => {
     expect(all[0].firstSeenAt).toBe(5000);
   });
 
+  it("merges the same role from another source with a differently worded company and location", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job()], 1);
+    const res = await upsertJobs(db, [job({ source: "remotive", company: "Acme, Inc.", locationText: "USA" })], 2);
+    expect(res).toEqual({ inserted: 0, updated: 1 });
+    expect((await listJobs(db, {}))[0].sources).toEqual(["greenhouse", "remotive"]);
+  });
+
   it("does not duplicate a source on repeat polls", async () => {
     const db = await testDb();
     await upsertJobs(db, [job()], 1);

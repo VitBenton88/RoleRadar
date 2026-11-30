@@ -1,11 +1,11 @@
 import type { Db } from "@/lib/db/client";
 import { classifyLocation, type LocClass } from "@/lib/location";
 import { listCompanies, markCompanyChecked } from "@/lib/repo/companies";
-import { upsertJobs } from "@/lib/repo/jobs";
+import { closeMissingJobs, upsertJobs } from "@/lib/repo/jobs";
 import { recordRun, type RunResult } from "@/lib/repo/runs";
 import type { BoardSource, CompanySource, FetchFn } from "@/lib/sources/types";
 import { isRelevantTitle } from "@/lib/titles";
-import type { NormalizedJob } from "./normalize";
+import { dedupeHash, type NormalizedJob } from "./normalize";
 
 export type { RunResult };
 
@@ -33,6 +33,9 @@ export async function ingestCompanySource(db: Db, src: CompanySource, opts: Inge
         const jobs = await src.fetchCompany(c.slug, c.name, opts.fetchFn);
         const kept = filterJobs(jobs).map((j) => ({ ...j, companyId: c!.id }));
         await upsertJobs(db, kept, opts.now);
+        // A board lists every open role, so anything we had that's gone has closed.
+        // An empty board is more likely a glitch than every role closing at once: skip it.
+        if (jobs.length > 0) await closeMissingJobs(db, c.id, kept.map(dedupeHash));
         result.fetched += jobs.length;
         result.kept += kept.length;
         await markCompanyChecked(db, c.id, opts.now ?? Date.now(), kept.length > 0);

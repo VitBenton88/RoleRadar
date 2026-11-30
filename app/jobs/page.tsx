@@ -42,6 +42,7 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
           <option value="queued">Queued</option>
           <option value="applied">Applied</option>
           <option value="dismissed">Dismissed</option>
+          <option value="closed">Closed</option>
           <option value="all">All</option>
         </select>
         <Button type="submit" variant="outline">

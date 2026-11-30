@@ -48,7 +48,7 @@ describe("classifyLocation", () => {
     ["Tokyo, Japan", undefined, "reject"],
     ["Riyadh, Saudi Arabia", undefined, "reject"],
     ["New York, New York, United States; San Francisco, California, United States", undefined, "reject"],
-    ["San Francisco, CA • New York, NY • United States", undefined, "reject"],
+    ["San Francisco, CA • New York, NY • United States", undefined, "unknown"], // bare US tag kept; LLM decides
     ["N/A", undefined, "unknown"],
     ["United States (Remote)", undefined, "remote_us"],
     ["Remote US", undefined, "remote_us"],
@@ -58,7 +58,25 @@ describe("classifyLocation", () => {
     ["Sweden (Remote)", undefined, "unknown"],
     ["Remote - Austin, TX", undefined, "remote_us"],
     ["Remote - Texas", undefined, "remote_us"],
-    ["Remote, Fully remote", undefined, "remote_us"], // remote flag alone may be worldwide; let the LLM decide
+    ["Remote, Fully remote", undefined, "remote_us"],
+    // review: a US country tag next to a non-US place must still count (Ashby/Lever multi-location shape)
+    ["Remote - Canada or US", undefined, "remote_us"],
+    ["Remote (Canada or US)", undefined, "remote_us"],
+    ["Remote - Canada; United States", undefined, "remote_us"],
+    ["Remote: Canada | USA", undefined, "remote_us"],
+    ["Remote (EU or US)", undefined, "remote_us"],
+    ["Remote, Canada / USA", undefined, "remote_us"],
+    ["Canada or United States (Remote)", undefined, "remote_us"],
+    ["Toronto, ON; United States", undefined, "unknown"],
+    ["Canada; United States", true, "remote_us"],
+    // review: South Florida region names, and bare Florida goes to the LLM
+    ["South Florida", undefined, "south_florida"],
+    ["South Florida (Hybrid)", undefined, "south_florida"],
+    ["Boca", undefined, "south_florida"],
+    ["Brickell, Miami", undefined, "south_florida"],
+    ["Florida", undefined, "unknown"],
+    ["Florida, United States", undefined, "unknown"],
+    ["FL", undefined, "unknown"], // remote flag alone may be worldwide; let the LLM decide
   ] as const)("%j (remote=%s) → %s", (text, remote, expected) => {
     expect(classifyLocation(text, remote)).toBe(expected);
   });

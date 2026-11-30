@@ -3,7 +3,7 @@ import { runs } from "@/lib/db/schema";
 import { filterJobs, ingestBoardSource, ingestCompanySource } from "@/lib/pipeline/ingest";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { listCompanies, seedCompanies, setCompanyStatus } from "@/lib/repo/companies";
-import { listJobs } from "@/lib/repo/jobs";
+import { listJobs, setJobStatus } from "@/lib/repo/jobs";
 import { greenhouse } from "@/lib/sources/greenhouse";
 import type { BoardSource } from "@/lib/sources/types";
 import { testDb } from "../helpers/db";
@@ -121,3 +121,59 @@ describe("ingestBoardSource", () => {
   });
 });
 
+
+describe("closed postings", () => {
+  const gh = (titles: string[]) => ({
+    jobs: titles.map((title, i) => ({
+      title,
+      absolute_url: `https://job-boards.greenhouse.io/acme/jobs/${i}`,
+      location: { name: "Remote - US" },
+      content: "",
+      first_published: "2026-11-01T00:00:00Z",
+    })),
+  });
+
+  async function setup() {
+    const db = await testDb();
+    await seedCompanies(db, [{ name: "Acme", ats: "greenhouse", slug: "acme" }]);
+    return db;
+  }
+  const poll = (db: Awaited<ReturnType<typeof testDb>>, body: unknown, status = 200) =>
+    ingestCompanySource(db, greenhouse, { fetchFn: routeFetch({ "/boards/acme/": { body, status } }) });
+
+  it("marks a job closed once it disappears from its company's board", async () => {
+    const db = await setup();
+    await poll(db, gh(["Frontend Engineer", "Fullstack Engineer", "Sales Lead"]));
+    await poll(db, gh(["Fullstack Engineer", "Sales Lead"]));
+    const all = await listJobs(db, { status: ["new", "seen", "queued", "applied", "dismissed", "closed"] });
+    expect(Object.fromEntries(all.map((j) => [j.title, j.status]))).toEqual({
+      "Frontend Engineer": "closed",
+      "Fullstack Engineer": "new",
+    });
+  });
+
+  it("leaves queued and applied jobs alone", async () => {
+    const db = await setup();
+    await poll(db, gh(["Frontend Engineer"]));
+    const [j] = await listJobs(db, {});
+    await setJobStatus(db, j.id, "applied");
+    await poll(db, gh(["Sales Lead"]));
+    expect((await listJobs(db, { status: ["applied"] }))).toHaveLength(1);
+  });
+
+  it("does not close anything when the board fails or comes back empty", async () => {
+    const db = await setup();
+    await poll(db, gh(["Frontend Engineer"]));
+    await poll(db, {}, 500);
+    await poll(db, { jobs: [] });
+    expect((await listJobs(db, {}))[0].status).toBe("new");
+  });
+
+  it("reopens a closed job that comes back, as seen rather than new", async () => {
+    const db = await setup();
+    await poll(db, gh(["Frontend Engineer"]));
+    await poll(db, gh(["Sales Lead"]));
+    await poll(db, gh(["Frontend Engineer"]));
+    expect((await listJobs(db, {}))[0].status).toBe("seen");
+  });
+});

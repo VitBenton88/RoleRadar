@@ -35,6 +35,7 @@ async function afterRun(result: RunResult): Promise<void> {
   });
   if (s.skipped === "no_resume") log("scoring skipped: upload a resume in Settings");
   else if (s.skipped === "no_llm") log("scoring skipped: set GEMINI_API_KEY (or LLM_PROVIDER=ollama)");
+  else if (s.skipped === "rate_limited") log(`scored=${s.scored}; rate-limited by the LLM, will retry next cycle`);
   else if (s.scored || s.failed) log(`scored=${s.scored} failed=${s.failed}`);
 }
 

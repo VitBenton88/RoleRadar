@@ -36,7 +36,7 @@ async function DashboardContent() {
 
   return (
     <div className="space-y-10">
-      <VisitTracker />
+      <VisitTracker renderedAt={now} />
       {(d.needsResume || needsLlm) && (
         <div className="space-y-2">
           {d.needsResume && (

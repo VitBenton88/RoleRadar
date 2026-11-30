@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, like, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, like, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
 import { dedupeHash, type NormalizedJob } from "@/lib/pipeline/normalize";
@@ -42,17 +42,15 @@ export async function upsertJobs(
   for (const j of incoming) {
     const hash = dedupeHash(j);
     const [existing] = await db
-      .select({ id: jobs.id, sources: jobs.sources })
+      .select({ id: jobs.id, sources: jobs.sources, status: jobs.status })
       .from(jobs)
       .where(eq(jobs.dedupeHash, hash));
     if (existing) {
       updated++;
-      if (!existing.sources.includes(j.source)) {
-        await db
-          .update(jobs)
-          .set({ sources: [...existing.sources, j.source] })
-          .where(eq(jobs.id, existing.id));
-      }
+      const patch: Partial<Job> = {};
+      if (!existing.sources.includes(j.source)) patch.sources = [...existing.sources, j.source];
+      if (existing.status === "closed") patch.status = "seen"; // reposted: back, but not new
+      if (Object.keys(patch).length) await db.update(jobs).set(patch).where(eq(jobs.id, existing.id));
       continue;
     }
     await db.insert(jobs).values({
@@ -117,6 +115,24 @@ export async function setJobStatus(db: Db, id: number, status: JobStatus): Promi
   return res.rowsAffected > 0;
 }
 
+
+/**
+ * After a successful, non-empty poll of a company's board, close its open jobs (new/seen)
+ * that weren't on the board. Queued/applied/dismissed jobs are left alone.
+ */
+export async function closeMissingJobs(db: Db, companyId: number, onBoard: string[]): Promise<number> {
+  const res = await db
+    .update(jobs)
+    .set({ status: "closed" })
+    .where(
+      and(
+        eq(jobs.companyId, companyId),
+        inArray(jobs.status, ["new", "seen"]),
+        onBoard.length ? notInArray(jobs.dedupeHash, onBoard) : undefined,
+      ),
+    );
+  return res.rowsAffected;
+}
 
 export const PATCHABLE_STATUSES = ["seen", "dismissed", "queued", "applied"] as const;
 export type PatchableStatus = (typeof PATCHABLE_STATUSES)[number];

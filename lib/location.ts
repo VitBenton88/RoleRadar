@@ -8,7 +8,7 @@ const SOUTH_FLORIDA_CITIES = [
   "miami gardens", "north miami", "fort lauderdale", "ft\\.? lauderdale", "hollywood", "pembroke pines",
   "miramar", "plantation", "sunrise", "davie", "weston", "coral springs", "pompano beach",
   "deerfield beach", "dania beach", "west palm beach", "boca raton", "delray beach", "boynton beach",
-  "jupiter", "palm beach gardens", "palm beach", "wellington", "lake worth",
+  "jupiter", "palm beach gardens", "palm beach", "wellington", "lake worth", "boca", "brickell", "wynwood",
 ];
 const OTHER_US_STATES = [
   "alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "georgia",
@@ -20,7 +20,7 @@ const OTHER_US_STATES = [
 ];
 
 const CITY_RE = new RegExp(`\\b(?:${SOUTH_FLORIDA_CITIES.join("|")})\\b`);
-const COUNTY_RE = /\b(?:miami-dade|broward|palm beach county)\b/;
+const COUNTY_RE = /\b(?:miami-dade|broward|palm beach county|south florida|greater miami)\b/;
 const OTHER_STATE_RE = new RegExp(`\\b(?:${OTHER_US_STATES.join("|")})\\b`);
 const STATE_CODE_RE = /,\s*([A-Z]{2})\b/;
 
@@ -34,6 +34,10 @@ const MODE_WORDS = new Set([
   "remote", "onsite", "on-site", "hybrid", "in-office", "in", "office", "fully", "first", "only",
   "anywhere", "distributed", "wfh", "-",
 ]);
+/** A bare US country tag ("USA", "United States"). */
+const US_TAG_RE = /^(?:united states|usa|us|u\.s\.?|north america|americas)$/;
+/** Florida (and maybe the country) with no city: could be South Florida or not. */
+const FLORIDA_ONLY_RE = /^(?:\s|florida|fl|united states|usa|us)*$/;
 /** Text that names no concrete place, so rules alone can't rule it in or out. */
 const PLACELESS_RE =
   /^(?:n\/a|na|tbd|various|flexible|global|worldwide|multiple locations?|hybrid|onsite|on-site|in-office|united states|usa|us|u\.s\.?|north america|americas)$/;
@@ -63,13 +67,13 @@ function isModeOnly(part: string): boolean {
   return !US_RE.test(lower) && !NON_US_RE.test(lower) && bare(part).split(" ").every((w) => MODE_WORDS.has(w));
 }
 
-/** A work-mode word or bare country tag: it modifies the other parts rather than naming a place. */
-function isModifier(part: string): boolean {
-  return PLACELESS_RE.test(bare(part)) || isModeOnly(part);
-}
-
-function classifyPart(part: string, remoteFlag: boolean): LocClass {
+/**
+ * @param remoteFlag the posting (or a work-mode part next to this one) says remote
+ * @param anyRemote some part of the location text says remote, so a bare "US" tag means remote-US
+ */
+function classifyPart(part: string, remoteFlag: boolean, anyRemote: boolean): LocClass {
   if (isSouthFlorida(part)) return "south_florida";
+  if (anyRemote && US_TAG_RE.test(bare(part))) return "remote_us";
   const lower = part.toLowerCase();
   if (remoteFlag || REMOTE_RE.test(lower)) {
     if (US_RE.test(lower)) return "remote_us";
@@ -79,7 +83,7 @@ function classifyPart(part: string, remoteFlag: boolean): LocClass {
     }
     return "unknown"; // remote somewhere we can't confirm is in the US
   }
-  if (PLACELESS_RE.test(bare(part))) return "unknown";
+  if (PLACELESS_RE.test(bare(part)) || FLORIDA_ONLY_RE.test(bare(part))) return "unknown";
   return "reject"; // a named onsite/hybrid place outside the tri-county area
 }
 
@@ -94,8 +98,11 @@ export function classifyLocation(text: string, remoteFlag = false): LocClass {
     .filter(Boolean);
   if (parts.length === 0) return "unknown";
 
-  // "HYBRID", "REMOTE", "United States" next to real places modify those places instead of standing alone.
-  const modifiers = parts.filter(isModifier);
+  const anyRemote = remoteFlag || parts.some((p) => REMOTE_RE.test(p.toLowerCase()));
+
+  // "HYBRID" or "REMOTE" next to real places modifies those places instead of standing alone.
+  // Country tags like "United States" are kept: in "Remote - Canada; United States" they are the eligible part.
+  const modifiers = parts.filter(isModeOnly);
   const places = parts.filter((p) => !modifiers.includes(p));
   if (places.length > 0 && modifiers.length > 0) {
     remoteFlag ||= modifiers.some((p) => REMOTE_RE.test(p.toLowerCase()));
@@ -103,6 +110,6 @@ export function classifyLocation(text: string, remoteFlag = false): LocClass {
   }
 
   return parts
-    .map((p) => classifyPart(p, remoteFlag))
+    .map((p) => classifyPart(p, remoteFlag, anyRemote))
     .reduce((best, c) => (RANK[c] > RANK[best] ? c : best), "reject" as LocClass);
 }
