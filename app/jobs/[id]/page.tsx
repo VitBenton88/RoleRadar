@@ -9,6 +9,7 @@ import { appDb, requestNow } from "@/lib/db/app";
 import { timeAgo } from "@/lib/format";
 import { getJob } from "@/lib/repo/jobs";
 import { cn } from "@/lib/utils";
+import { AppliedToggle } from "./applied-toggle";
 import { MarkSeen } from "./mark-seen";
 
 async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -32,9 +33,12 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
             <span className="font-mono text-xs">· {job.sources.join(" · ")}</span>
           </div>
         </div>
-        <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants(), "shrink-0")}>
-          Open posting <ExternalLink />
-        </a>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <AppliedToggle id={job.id} applied={job.status === "applied"} appliedAt={job.appliedAt} />
+          <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants(), "shrink-0")}>
+            Open posting <ExternalLink />
+          </a>
+        </div>
       </header>
 
       <section aria-labelledby="fit-heading" className="rounded-lg border border-border/60 bg-card p-5 shadow-xs">

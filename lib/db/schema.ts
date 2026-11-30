@@ -37,6 +37,8 @@ export const jobs = sqliteTable("jobs", {
   firstSeenAt: integer("first_seen_at").notNull(),
   sources: text("sources", { mode: "json" }).$type<string[]>().notNull(),
   status: text("status").$type<JobStatus>().notNull().default("new"),
+  /** When you marked it applied; cleared if you uncheck it. */
+  appliedAt: integer("applied_at"),
 });
 
 export const scores = sqliteTable("scores", {

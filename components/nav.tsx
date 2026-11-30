@@ -9,7 +9,7 @@ function StaticLinks() {
   return (
     <>
       {NAV_LINKS.map((l) => (
-        <Link key={l.href} href={l.href} className={navLinkClass(false)}>
+        <Link key={l.href} href={l.href} className={navLinkClass(false, l.desktopOnly)}>
           {l.label}
         </Link>
       ))}

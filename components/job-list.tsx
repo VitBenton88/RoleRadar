@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 import { LocChip } from "@/components/loc-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { Button } from "@/components/ui/button";
@@ -52,8 +52,9 @@ export function JobList({
     const leaves = status === "dismissed" || (queueActions && status !== "queued");
     const before = jobs;
     setError(null);
+    const appliedAt = status === "applied" ? (job.appliedAt ?? Date.now()) : null;
     setJobs((js) =>
-      leaves ? js.filter((j) => j.id !== job.id) : js.map((j) => (j.id === job.id ? { ...j, status } : j)),
+      leaves ? js.filter((j) => j.id !== job.id) : js.map((j) => (j.id === job.id ? { ...j, status, appliedAt } : j)),
     );
     if (leaves) setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
     if (!(await patchStatus(job.id, status))) {
@@ -64,7 +65,12 @@ export function JobList({
 
   function open(job: JobListItem, status: "seen" | "queued") {
     window.open(job.applyUrl, "_blank", "noopener,noreferrer");
-    void change(job, status);
+    // Opening only moves a job forward: never un-queue or un-apply it.
+    if (status === "queued" ? job.status !== "applied" && job.status !== "queued" : job.status === "new") void change(job, status);
+  }
+
+  function toggleApplied(job: JobListItem) {
+    void change(job, job.status === "applied" ? "seen" : "applied");
   }
 
   function dismiss(job: JobListItem) {
@@ -87,6 +93,7 @@ export function JobList({
       else if (job && e.key === "o") open(job, "seen");
       else if (job && e.key === "a") open(job, "queued");
       else if (job && e.key === "d") dismiss(job);
+      else if (job && e.key === "x") toggleApplied(job);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -118,13 +125,17 @@ export function JobList({
             keyboard && i === focus ? "bg-muted/60" : "hover:bg-muted/30",
           )}
         >
-          <ScoreBadge score={job.score} />
+          {!queueActions && (
+            <AppliedCheckbox checked={job.status === "applied"} label={job.title} onToggle={() => toggleApplied(job)} />
+          )}
+          <ScoreBadge score={job.score} className={cn(job.status === "applied" && "opacity-50")} />
           <div className="min-w-0 flex-1">
             <Link
               href={`/jobs/${job.id}`}
               className={cn(
                 "block truncate text-sm font-medium hover:underline underline-offset-4",
                 job.status !== "new" && "text-muted-foreground",
+                job.status === "applied" && "line-through decoration-muted-foreground/60",
               )}
             >
               {job.title}
@@ -137,6 +148,9 @@ export function JobList({
               </span>
               <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
               {job.status === "queued" && <span className="text-amber-600 dark:text-amber-400">queued</span>}
+              {job.status === "applied" && (
+                <span className="text-emerald-600 dark:text-emerald-400">Applied {formatDay(job.appliedAt)}</span>
+              )}
             </div>
           </div>
           {queueActions && (
@@ -158,7 +172,7 @@ export function JobList({
             href={job.applyUrl}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => void change(job, "seen")}
+            onClick={() => job.status === "new" && void change(job, "seen")}
             aria-label={`Open ${job.title} at ${job.company}`}
             className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
@@ -171,10 +185,37 @@ export function JobList({
   );
 }
 
+/** "Nov 30", or empty for older applied jobs recorded before dates were kept. */
+export function formatDay(t: number | null): string {
+  return t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+}
+
+export function AppliedCheckbox({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={checked ? `Applied to ${label}. Uncheck to undo` : `Mark ${label} as applied`}
+      title={checked ? "Applied (click to undo)" : "Mark as applied (x)"}
+      onClick={onToggle}
+      className={cn(
+        "flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
+        checked
+          ? "border-emerald-500 bg-emerald-500 text-white"
+          : "border-border text-transparent hover:border-emerald-500/60 hover:text-emerald-500/60",
+      )}
+    >
+      <Check className="size-3.5" strokeWidth={3} />
+    </button>
+  );
+}
+
 export function ShortcutHint() {
   const keys: [string, string][] = [
     ["j/k", "move"],
     ["o", "open"],
+    ["x", "applied"],
     ["a", "queue"],
     ["d", "dismiss"],
   ];

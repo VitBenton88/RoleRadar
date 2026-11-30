@@ -31,7 +31,7 @@ export type ListJobsOptions = {
   sort?: JobSort;
 };
 
-export type JobSort = "score" | "newest";
+export type JobSort = "score" | "newest" | "applied";
 
 type Incoming = NormalizedJob & { locClass: LocClass; companyId?: number | null };
 
@@ -107,7 +107,9 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobW
     .orderBy(
       ...(opts.sort === "newest"
         ? [desc(postedOrSeen), asc(jobs.id)]
-        : [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)]),
+        : opts.sort === "applied"
+          ? [desc(jobs.appliedAt), asc(jobs.id)]
+          : [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)]),
     )
     .limit(opts.limit ?? 500);
   return rows as JobWithScore[];
@@ -122,8 +124,12 @@ export async function getJob(db: Db, id: number): Promise<JobWithScore | null> {
   return (row as JobWithScore | undefined) ?? null;
 }
 
-export async function setJobStatus(db: Db, id: number, status: JobStatus): Promise<boolean> {
-  const res = await db.update(jobs).set({ status }).where(eq(jobs.id, id));
+/** Applied keeps the first date you marked it; any other status clears the date. */
+export async function setJobStatus(db: Db, id: number, status: JobStatus, now: number = Date.now()): Promise<boolean> {
+  const res = await db
+    .update(jobs)
+    .set(status === "applied" ? { status, appliedAt: sql`coalesce(${jobs.appliedAt}, ${now})` } : { status, appliedAt: null })
+    .where(eq(jobs.id, id));
   return res.rowsAffected > 0;
 }
 

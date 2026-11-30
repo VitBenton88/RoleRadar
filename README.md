@@ -74,9 +74,11 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
   - The worker status line.
   - **New since last visit**.
   - **Queued to apply**, with Mark applied and Remove buttons.
+  - A checkbox on every job to mark it applied. It stays in the list, checked off, until your next visit.
   - **Top matches**: scored 75+ and posted in the last 14 days.
   - Counts and source health.
-- **Jobs**: everything that passed the filters, with search, location, score and status filters, and sorting by Newest or Best match.
+- **Jobs**: everything that passed the filters, with search, location, score and status filters, and sorting by Newest or Best match. Applied jobs are hidden here by default.
+- **Applied**: a to-do-style record of every job you've checked off as applied, with the date, most recent first. Uncheck to undo.
 - **Activity**: what the worker did, grouped by day (runs, scoring, problems). Kept for 30 days.
 - **Keyboard** (dashboard and Jobs):
 
@@ -84,6 +86,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
   |---|---|
   | `j` / `k` | Move |
   | `o` | Open the posting |
+  | `x` | Check off as applied (again to undo) |
   | `a` | Queue to apply |
   | `d` | Dismiss |
 

@@ -136,3 +136,36 @@ describe("isPatchableStatus", () => {
     expect(isPatchableStatus(5)).toBe(false);
   });
 });
+
+describe("applied tracking", () => {
+  it("stamps appliedAt when marked applied and clears it when unchecked", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job()]);
+    const [j] = await listJobs(db, {});
+    await setJobStatus(db, j.id, "applied", 5000);
+    expect(await getJob(db, j.id)).toMatchObject({ status: "applied", appliedAt: 5000 });
+    await setJobStatus(db, j.id, "seen", 6000);
+    expect(await getJob(db, j.id)).toMatchObject({ status: "seen", appliedAt: null });
+  });
+
+  it("re-marking an applied job keeps its original date", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job()]);
+    const [j] = await listJobs(db, {});
+    await setJobStatus(db, j.id, "applied", 5000);
+    await setJobStatus(db, j.id, "applied", 9000);
+    expect((await getJob(db, j.id))?.appliedAt).toBe(5000);
+  });
+
+  it("sort 'applied' lists most recently applied first", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job({ title: "A Frontend" }), job({ title: "B Frontend" })]);
+    const ids = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
+    await setJobStatus(db, ids["A Frontend"], "applied", 1000);
+    await setJobStatus(db, ids["B Frontend"], "applied", 2000);
+    expect((await listJobs(db, { status: "applied", sort: "applied" })).map((j) => j.title)).toEqual([
+      "B Frontend",
+      "A Frontend",
+    ]);
+  });
+});
