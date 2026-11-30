@@ -1,0 +1,47 @@
+{
+ "job-count": 2,
+ "jobs": [
+  {
+   "id": 2091212,
+   "url": "https://remotive.com/remote-jobs/customer-service/produktspezialist-in-german-speaking-2091212",
+   "title": "Produktspezialist:in (German-speaking)",
+   "company_name": "Creative Force ",
+   "company_logo": "https://remotive.com/job/2091212/logo",
+   "category": "Customer Service",
+   "tags": [
+    "api",
+    "CSS",
+    "html",
+    "javascript",
+    "saas",
+    "onboarding",
+    "responsive"
+   ],
+   "job_type": "full_time",
+   "publication_date": "2026-11-25T11:26:35",
+   "candidate_required_location": "Europe, EMEA, Germany, European timezones",
+   "salary": "",
+   "description": "<p style=\"padding: 0px; font-style: normal; font-variant: normal; font-language-override: normal; font-kerning: auto; font-optical-sizing: auto; font-feature-settings: normal; font-variation-settings:",
+   "company_logo_url": "https://remotive.com/job/2091212/logo"
+  },
+  {
+   "id": 2091179,
+   "url": "https://remotive.com/remote-jobs/software-development/wordpress-theme-plugin-developer-2091179",
+   "title": "Senior React Engineer",
+   "company_name": "Acme ",
+   "company_logo": "https://remotive.com/job/2091179/logo",
+   "category": "Software Development",
+   "tags": [
+    "fullstack",
+    "wordpress",
+    "OOP",
+    "themes"
+   ],
+   "job_type": "contract",
+   "publication_date": "2026-11-24T10:31:32",
+   "candidate_required_location": "USA",
+   "salary": "$57K - $67K",
+   "description": "<p>Ship &amp; iterate</p>"
+  }
+ ]
+}

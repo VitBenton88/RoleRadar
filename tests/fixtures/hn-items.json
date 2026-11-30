@@ -1,0 +1,26 @@
+{
+ "id": 50338728,
+ "title": "Ask HN: Who is hiring? (November 2026)",
+ "children": [
+  {
+   "id": 1,
+   "created_at_i": 1793635303,
+   "text": "Acme | Senior Frontend Engineer | REMOTE (US) | $150k<p>We build things &amp; stuff.</p>"
+  },
+  {
+   "id": 2,
+   "created_at_i": 1793635313,
+   "text": "Synteq | Growth Lead &amp; Systems Administrator | Austin, TX | REMOTE (US) | Full-time<p>Infra</p>"
+  },
+  {
+   "id": 3,
+   "created_at_i": 1793635320,
+   "text": null
+  },
+  {
+   "id": 4,
+   "created_at_i": 1793635330,
+   "text": "Bolt Labs (YC W25) | Founding Engineer, Full-Stack (React&#x2F;TS) | Miami, FL | ONSITE | Full-time, 4 days<p>Join us</p>"
+  }
+ ]
+}

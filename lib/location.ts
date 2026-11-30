@@ -18,7 +18,8 @@ const FLORIDA_RE = /\b(?:fl|florida)\b/;
 const REMOTE_RE = /\b(?:remote|anywhere|distributed|work from home|wfh)\b/;
 const US_RE = /\b(?:us|usa|u\.s\.a?\.?|united states|north america|americas)(?![a-z])/;
 const NON_US_RE =
-  /\b(?:emea|europe|eu|uk|united kingdom|england|latam|latin america|apac|asia|canada|india|germany|mexico|brazil|argentina|colombia|poland|spain|portugal|france|netherlands|ireland|australia|philippines|ukraine|romania|london|berlin|toronto|vancouver|montreal|bangalore|bengaluru)\b/;
+  /\b(?:emea|europe|eu|uk|united kingdom|england|latam|latin america|apac|asia|canada|india|germany|mexico|brazil|argentina|colombia|poland|spain|portugal|france|netherlands|ireland|australia|philippines|ukraine|romania|london|berlin|toronto|vancouver|montreal|bangalore|bengaluru|cet|cest|gmt|bst|eet|wet)\b/;
+const MODE_RE = /\b(?:remote|onsite|on-site|hybrid|in-office|in office)\b/;
 
 const RANK: Record<LocClass, number> = { south_florida: 3, remote_us: 2, unknown: 1, reject: 0 };
 
@@ -37,16 +38,37 @@ function classifyPart(part: string, remoteFlag: boolean): LocClass {
   return "unknown";
 }
 
+function hasPlace(part: string): boolean {
+  const lower = part.toLowerCase();
+  return (
+    COUNTY_RE.test(lower) ||
+    CITY_RE.test(lower) ||
+    US_RE.test(lower) ||
+    NON_US_RE.test(lower) ||
+    FLORIDA_RE.test(lower) ||
+    STATE_CODE_RE.test(part)
+  );
+}
+
 /**
  * Classify a job's location text. Multi-location strings ("NYC; Remote - US") qualify
  * if any listed location is eligible. "unknown" means a human or the LLM should decide.
  */
 export function classifyLocation(text: string, remoteFlag = false): LocClass {
-  const parts = text
+  let parts = text
     .split(/;|\||\n|\s+or\s+|\s+\/\s+/i)
     .map((p) => p.trim())
     .filter(Boolean);
   if (parts.length === 0) return "unknown";
+
+  // A bare work-mode part ("HYBRID", "REMOTE") modifies the place parts instead of standing alone.
+  const modeOnly = parts.filter((p) => !hasPlace(p) && MODE_RE.test(p.toLowerCase()));
+  const places = parts.filter((p) => !modeOnly.includes(p));
+  if (places.length > 0 && modeOnly.length > 0) {
+    remoteFlag ||= modeOnly.some((p) => REMOTE_RE.test(p.toLowerCase()));
+    parts = places;
+  }
+
   return parts
     .map((p) => classifyPart(p, remoteFlag))
     .reduce((best, c) => (RANK[c] > RANK[best] ? c : best), "reject" as LocClass);

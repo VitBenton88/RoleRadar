@@ -33,7 +33,15 @@ describe("classifyLocation", () => {
     ["London, UK", true, "reject"],
     ["Remote - India", undefined, "reject"],
     ["North America", true, "remote_us"],
-    ["", true, "unknown"], // remote flag alone may be worldwide; let the LLM decide
+    ["", true, "unknown"],
+    // live HN shapes: a bare work-mode part modifies the place parts, it is not a place itself
+    ["Utrecht, The Netherlands; HYBRID", undefined, "reject"],
+    ["Berlin, Germany; REMOTE (CET)", undefined, "reject"],
+    ["New York, NY; HYBRID (2 days/week in office)", undefined, "reject"],
+    ["New York, NY; REMOTE", undefined, "remote_us"],
+    ["Miami, FL; ONSITE", undefined, "south_florida"],
+    ["REMOTE (CET)", undefined, "reject"],
+    ["REMOTE (US, Canada)", undefined, "remote_us"], // remote flag alone may be worldwide; let the LLM decide
   ] as const)("%j (remote=%s) → %s", (text, remote, expected) => {
     expect(classifyLocation(text, remote)).toBe(expected);
   });
