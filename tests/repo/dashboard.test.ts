@@ -4,7 +4,6 @@ import { getDashboard } from "@/lib/repo/dashboard";
 import { listJobs, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { saveProfile } from "@/lib/repo/profile";
 import { recordRun } from "@/lib/repo/runs";
-import { setSetting } from "@/lib/repo/settings";
 import { testDb } from "../helpers/db";
 
 const T = 1_000_000;
@@ -26,7 +25,6 @@ async function seeded() {
   const db = await testDb();
   await upsertJobs(db, [job("Old Frontend")], T - 1);
   await upsertJobs(db, [job("New Frontend")], T + 1);
-  await setSetting(db, "lastVisitAt", String(T));
   return db;
 }
 
@@ -34,18 +32,23 @@ const idOf = async (db: Awaited<ReturnType<typeof testDb>>, title: string) =>
   (await listJobs(db, {})).find((j) => j.title === title)!.id;
 
 describe("getDashboard", () => {
-  it("lists only jobs first seen after the last visit as new", async () => {
+  it("lists unopened jobs as new, newest first", async () => {
     const d = await getDashboard(await seeded(), T + 10);
-    expect(d.lastVisitAt).toBe(T);
-    expect(d.newSinceVisit.map((j) => j.title)).toEqual(["New Frontend"]);
+    expect(d.newJobs.map((j) => j.title)).toEqual(["New Frontend", "Old Frontend"]);
   });
 
-  it("treats everything as new before the first visit", async () => {
-    const db = await testDb();
-    await upsertJobs(db, [job("A Frontend")], T);
-    const d = await getDashboard(db, T);
-    expect(d.lastVisitAt).toBeNull();
-    expect(d.newSinceVisit).toHaveLength(1);
+  it("keeps a job new until it's opened or acted on, so a refresh doesn't clear the list", async () => {
+    const db = await seeded();
+    expect((await getDashboard(db, T + 10)).newJobs).toHaveLength(2);
+    expect((await getDashboard(db, T + 20)).newJobs).toHaveLength(2);
+    await setJobStatus(db, await idOf(db, "Old Frontend"), "seen");
+    await setJobStatus(db, await idOf(db, "New Frontend"), "applied");
+    expect((await getDashboard(db, T + 30)).newJobs).toEqual([]);
+  });
+
+  it("leaves out unopened postings older than 14 days", async () => {
+    const db = await seeded();
+    expect((await getDashboard(db, T + 15 * 86_400_000)).newJobs).toEqual([]);
   });
 
   it("excludes dismissed and rejected jobs from both lists", async () => {
@@ -60,7 +63,7 @@ describe("getDashboard", () => {
     await setJobStatus(db, newId, "dismissed");
 
     const d = await getDashboard(db, T + 10);
-    expect(d.newSinceVisit).toEqual([]);
+    expect(d.newJobs.map((j) => j.title)).toEqual(["Old Frontend"]);
     expect(d.topMatches.map((j) => j.title)).toEqual(["Old Frontend"]);
   });
 
@@ -100,7 +103,7 @@ describe("getDashboard", () => {
     await setJobStatus(db, old, "queued");
     const d = await getDashboard(db, T + 100 * 86_400_000);
     expect(d.queued.map((j) => j.title)).toEqual(["Old Frontend", "Ancient Frontend"]);
-    expect(d.newSinceVisit.map((j) => j.title)).not.toContain("Old Frontend");
+    expect(d.newJobs.map((j) => j.title)).not.toContain("Old Frontend");
   });
 
   it("needsResume is true until a resume is uploaded", async () => {
@@ -151,27 +154,5 @@ describe("getDashboard", () => {
       { source: "hn", lastRunAt: 3, ok: true, error: null },
       { source: "lever", lastRunAt: 5, ok: false, error: "x: HTTP 404" },
     ]);
-  });
-});
-
-
-describe("markVisited", () => {
-  it("records the time the page was rendered, so jobs that arrive while it's open stay new", async () => {
-    const { markVisited } = await import("@/lib/repo/dashboard");
-    const db = await testDb();
-    await markVisited(db, T, T + 600_000); // rendered at T, left 10 minutes later
-    await upsertJobs(db, [job("Arrived While Open")], T + 300_000);
-    const d = await getDashboard(db, T + 700_000);
-    expect(d.lastVisitAt).toBe(T);
-    expect(d.newSinceVisit.map((j) => j.title)).toEqual(["Arrived While Open"]);
-  });
-
-  it("falls back to now for a missing or future render time", async () => {
-    const { markVisited } = await import("@/lib/repo/dashboard");
-    const db = await testDb();
-    await markVisited(db, undefined, T);
-    expect((await getDashboard(db, T)).lastVisitAt).toBe(T);
-    await markVisited(db, T + 999_999, T + 1);
-    expect((await getDashboard(db, T)).lastVisitAt).toBe(T + 1);
   });
 });

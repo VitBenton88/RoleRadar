@@ -3,10 +3,8 @@ import { Suspense } from "react";
 import { AlertCircle } from "lucide-react";
 import { JobList, ShortcutHint } from "@/components/job-list";
 import { SourceHealthStrip } from "@/components/source-health";
-import { VisitTracker } from "@/components/visit-tracker";
 import { WorkerStatusLine } from "@/components/worker-status";
 import { appDb, requestNow } from "@/lib/db/app";
-import { timeAgo } from "@/lib/format";
 import { getLlm } from "@/lib/llm";
 import { getDashboard, TOP_MATCH_MAX_AGE_DAYS, TOP_MATCH_MIN } from "@/lib/repo/dashboard";
 import { toListItems } from "@/lib/repo/jobs";
@@ -37,7 +35,6 @@ async function DashboardContent() {
 
   return (
     <div className="space-y-10">
-      <VisitTracker renderedAt={now} />
       <WorkerStatusLine d={d} now={now} />
       {(d.needsResume || needsLlm) && (
         <div className="space-y-2">
@@ -63,19 +60,20 @@ async function DashboardContent() {
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 id="new-heading" className="text-base font-semibold">
-              New since last visit <span className="font-mono text-muted-foreground">({d.newSinceVisit.length})</span>
+              New <span className="font-mono text-muted-foreground">({d.newJobs.length})</span>
             </h2>
             <p className="text-xs text-muted-foreground">
-              {d.lastVisitAt ? `Last visit ${timeAgo(d.lastVisitAt, now)}` : "First visit: showing everything"}
+              Posted in the last {TOP_MATCH_MAX_AGE_DAYS} days and not opened yet. Open, check off, queue or dismiss a job
+              to clear it.
             </p>
           </div>
           <ShortcutHint />
         </div>
         <JobList
-          jobs={toListItems(d.newSinceVisit)}
+          jobs={toListItems(d.newJobs)}
           now={now}
           keyboard
-          empty="Nothing new yet. The worker checks company boards every 20 minutes."
+          empty="You're all caught up. The worker checks company boards every 20 minutes."
         />
       </section>
 

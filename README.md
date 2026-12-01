@@ -72,9 +72,9 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 
 - **Dashboard**:
   - The worker status line.
-  - **New since last visit**.
+  - **New**: jobs from the last 14 days you haven't opened yet. A job leaves the list when you open, check off, queue or dismiss it, so refreshing doesn't clear it.
   - **Queued to apply**, with Mark applied and Remove buttons.
-  - A checkbox on every job to mark it applied. It stays in the list, checked off, until your next visit.
+  - A checkbox on every job to mark it applied. It stays in the list, checked off, until you reload the page.
   - **Top matches**: scored 75+ and posted in the last 14 days.
   - Counts and source health.
 - **Jobs**: everything that passed the filters, with search, location, score and status filters, and sorting by Newest or Best match. Applied jobs are hidden here by default.
