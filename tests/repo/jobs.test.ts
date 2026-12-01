@@ -169,3 +169,25 @@ describe("applied tracking", () => {
     ]);
   });
 });
+
+describe("listJobs payload and search", () => {
+  it("leaves out the description, which list pages never show", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job({ description: "x".repeat(5000) })]);
+    const [row] = await listJobs(db, {});
+    expect(row).not.toHaveProperty("description");
+    expect((await getJob(db, row.id))?.description).toHaveLength(5000);
+  });
+
+  it("matches _ and % literally instead of dropping them", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [
+      job({ title: "Node_JS Frontend", applyUrl: "https://x/1" }),
+      job({ title: "NodeJS Frontend", applyUrl: "https://x/2" }),
+      job({ title: "Frontend 100% Remote", applyUrl: "https://x/3" }),
+      job({ title: "Frontend 1000 Remote", applyUrl: "https://x/4" }),
+    ]);
+    expect((await listJobs(db, { q: "node_js" })).map((j) => j.title)).toEqual(["Node_JS Frontend"]);
+    expect((await listJobs(db, { q: "100%" })).map((j) => j.title)).toEqual(["Frontend 100% Remote"]);
+  });
+});

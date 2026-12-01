@@ -29,6 +29,13 @@
       "when": 1796093706071,
       "tag": "0003_score_failures",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796094332787,
+      "tag": "0004_jobs_company_status",
+      "breakpoints": true
     }
   ]
 }

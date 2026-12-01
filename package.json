@@ -12,7 +12,8 @@
     "dev:all": "concurrently -k -n web,worker \"npm:dev\" \"npm:worker\"",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "db:move": "tsx scripts/move-data.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

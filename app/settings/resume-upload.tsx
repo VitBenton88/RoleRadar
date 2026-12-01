@@ -30,7 +30,7 @@ export function ResumeUpload({ initialChars, initialPreview }: { initialChars: n
     <Card>
       <CardHeader>
         <CardTitle>Resume</CardTitle>
-        <CardDescription>PDF only. Stored locally in data/resume.pdf.</CardDescription>
+        <CardDescription>PDF only. Stored on this computer, next to the database.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <button

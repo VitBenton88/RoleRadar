@@ -1,11 +1,13 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { describe, expect, it } from "vitest";
 import * as schema from "@/lib/db/schema";
-import { migrate } from "@/lib/db/client";
+import { isMigrationRace, maintainDb, migrate } from "@/lib/db/client";
+import { upsertJobs } from "@/lib/repo/jobs";
+import { sql } from "drizzle-orm";
 import { eq } from "drizzle-orm";
 import { jobs } from "@/lib/db/schema";
 import { testDb } from "../helpers/db";
@@ -56,5 +58,50 @@ describe("migrate", () => {
     const open = () => drizzle(createClient({ url: `file:${file}`, timeout: 5000 }), { schema });
     const results = await Promise.allSettled([migrate(open()), migrate(open())]);
     expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+  });
+});
+
+describe("isMigrationRace", () => {
+  it("retries only when another process got there first or held the lock", () => {
+    const wrapped = (msg: string) => Object.assign(new Error("Failed to run the query"), { cause: new Error(msg) });
+    expect(isMigrationRace(wrapped("SqliteError: table `companies` already exists"))).toBe(true);
+    expect(isMigrationRace(new Error("SQLITE_BUSY: database is locked"))).toBe(true);
+    expect(isMigrationRace(wrapped('near "CREAT": syntax error'))).toBe(false);
+    expect(isMigrationRace(new Error("no such file or directory"))).toBe(false);
+  });
+});
+
+describe("maintainDb", () => {
+  it("empties the write-ahead log", async () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "roleradar-")), "wal.db");
+    const db = drizzle(createClient({ url: `file:${file}` }), { schema });
+    await migrate(db);
+    await upsertJobs(db, [
+      {
+        source: "t",
+        company: "Acme",
+        title: "Frontend Engineer",
+        locationText: "Remote - US",
+        remote: true,
+        description: "x".repeat(50_000),
+        applyUrl: "https://x",
+        ats: "other",
+        postedAt: null,
+        locClass: "remote_us",
+      },
+    ]);
+    expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+    await maintainDb(db);
+    expect(statSync(`${file}-wal`).size).toBe(0);
+  });
+});
+
+describe("indexes", () => {
+  it("closing missing jobs looks up a company's jobs by index instead of scanning every job", async () => {
+    const db = await testDb();
+    const plan = await db.all<{ detail: string }>(
+      sql`EXPLAIN QUERY PLAN UPDATE jobs SET status = 'closed' WHERE company_id = 1 AND status IN ('new', 'seen')`,
+    );
+    expect(plan.map((p) => p.detail).join(" ")).toMatch(/jobs_company_status/);
   });
 });

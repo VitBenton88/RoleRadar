@@ -41,7 +41,7 @@ export const jobs = sqliteTable("jobs", {
   appliedAt: integer("applied_at"),
   /** Scoring attempts that failed on this job (not counting rate limits); it stops being retried at 3. */
   scoreFailures: integer("score_failures").notNull().default(0),
-});
+}, (t) => [index("jobs_company_status").on(t.companyId, t.status)]);
 
 export const scores = sqliteTable("scores", {
   jobId: integer("job_id")

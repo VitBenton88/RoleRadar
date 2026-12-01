@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, like, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
 import { postedOrSeen } from "@/lib/freshness";
@@ -11,11 +11,14 @@ export type JobWithScore = Job & {
   salary: string | null;
 };
 
-/** A job without its heavy fields, safe to send to client components. */
-export type JobListItem = Omit<JobWithScore, "description" | "dedupeHash" | "reasons" | "redFlags">;
+/** What listJobs returns: everything but the description, which only the job page shows (~4.5 KB a job). */
+export type JobRow = Omit<JobWithScore, "description">;
 
-export function toListItems(jobs: JobWithScore[]): JobListItem[] {
-  return jobs.map(({ description, dedupeHash, reasons, redFlags, ...rest }) => rest);
+/** A job without its heavy fields, safe to send to client components. */
+export type JobListItem = Omit<JobRow, "dedupeHash" | "reasons" | "redFlags">;
+
+export function toListItems(jobs: JobRow[]): JobListItem[] {
+  return jobs.map(({ dedupeHash, reasons, redFlags, ...rest }) => rest);
 }
 
 export type ListJobsOptions = {
@@ -87,7 +90,7 @@ const withScore = {
   salary: scores.salary,
 };
 
-export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobWithScore[]> {
+export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobRow[]> {
   const where: SQL[] = [];
   if (opts.status) where.push(inArray(jobs.status, ([] as JobStatus[]).concat(opts.status)));
   if (opts.since !== undefined) where.push(gt(jobs.firstSeenAt, opts.since));
@@ -96,11 +99,13 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobW
   // Rejected jobs (e.g. the LLM ruled an "unknown" location ineligible) are hidden unless asked for.
   where.push(opts.locClass ? eq(jobs.locClass, opts.locClass) : ne(jobs.locClass, "reject"));
   for (const word of (opts.q ?? "").trim().split(/\s+/).filter(Boolean)) {
-    const pattern = `%${word.replace(/[%_]/g, "")}%`;
-    where.push(or(like(jobs.title, pattern), like(jobs.company, pattern))!);
+    const pattern = `%${word.replace(/[\\%_]/g, "\\$&")}%`; // "node_js" means a literal underscore
+    const matches = (col: SQLWrapper) => sql`${col} LIKE ${pattern} ESCAPE '\\'`;
+    where.push(or(matches(jobs.title), matches(jobs.company))!);
   }
+  const { description: _description, ...listColumns } = getTableColumns(jobs);
   const rows = await db
-    .select({ ...getTableColumns(jobs), ...withScore })
+    .select({ ...listColumns, ...withScore })
     .from(jobs)
     .leftJoin(scores, eq(scores.jobId, jobs.id))
     .where(where.length ? and(...where) : undefined)
@@ -112,7 +117,7 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobW
           : [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)]),
     )
     .limit(opts.limit ?? 500);
-  return rows as JobWithScore[];
+  return rows as JobRow[];
 }
 
 export async function getJob(db: Db, id: number): Promise<JobWithScore | null> {

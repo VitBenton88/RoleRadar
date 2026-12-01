@@ -1,0 +1,1 @@
+CREATE INDEX `jobs_company_status` ON `jobs` (`company_id`,`status`);

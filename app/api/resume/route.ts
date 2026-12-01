@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { appDb } from "@/lib/db/app";
+import { resumeFile } from "@/lib/paths";
 import { saveProfile } from "@/lib/repo/profile";
 import { extractResumeText, isPdf } from "@/lib/resume";
 
@@ -16,8 +17,8 @@ export async function POST(req: Request) {
   if (!isPdf(buf)) return Response.json({ error: "File is not a PDF" }, { status: 400 });
 
   const resumeText = await extractResumeText(buf);
-  const resumePath = path.join("data", "resume.pdf");
-  await mkdir("data", { recursive: true });
+  const resumePath = resumeFile();
+  await mkdir(path.dirname(resumePath), { recursive: true });
   await writeFile(resumePath, buf);
 
   await saveProfile(await appDb(), { resumePath, resumeText });

@@ -8,7 +8,7 @@ It runs entirely on your machine. There's no hosted service and no account, and 
 
 ```
  sources ──► title + location filter ──► dedupe into SQLite ──► AI fit score ──► dashboard
- (worker)        (lib/titles.ts,            (data/roleradar.db)    (Gemini, free    (Next.js app)
+ (worker)        (lib/titles.ts,            (roleradar.db)         (Gemini, free    (Next.js app)
                   lib/location.ts)                                  tier)
 ```
 
@@ -66,7 +66,9 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 | `GEMINI_RPM` | `4` | Requests per minute per model (free tier allows 5) |
 | `LLM_PROVIDER` | `gemini` | `ollama` to score with a local model instead |
 | `OLLAMA_MODEL` / `OLLAMA_HOST` | `llama3.1` / `http://localhost:11434` | Ollama settings |
-| `DATABASE_URL` | `file:data/roleradar.db` | SQLite file location |
+| `DATABASE_URL` | see **Where your data lives** | SQLite file location |
+| `ROLERADAR_DATA_DIR` | see **Where your data lives** | Folder for the database and resume |
+| `ROLERADAR_BACKUP_DIR` | `~/Documents/RoleRadar Backups` | Where nightly backups go |
 
 ## Using it
 
@@ -106,8 +108,15 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 | `npm test` | Vitest suite (in-memory SQLite, recorded fixtures, no network) |
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a migration after changing `lib/db/schema.ts` |
+| `npm run db:move` | One-time: move a database from the old `data/` folder to the data folder below (stop the app first) |
 
 The worker doesn't reload code changes, so restart it after pulling updates. Migrations apply automatically on start.
+
+## Where your data lives
+
+- **Database and resume:** `~/Library/Application Support/RoleRadar/` on macOS, `data/` elsewhere. On a Mac they're kept out of the repo because Desktop and Documents are often synced by iCloud, and iCloud syncing a database while it's open can corrupt it.
+- **Backups:** every night at 3:30am (and when the worker starts, if today's is missing), a checked snapshot goes to `~/Documents/RoleRadar Backups/` as `roleradar-YYYY-MM-DD.db`, with a copy of your resume. The last 7 are kept. To restore one, stop the app and copy it over `roleradar.db`, deleting the `-wal` and `-shm` files next to it.
+- **Upkeep:** at 3am the worker prunes old activity and runs, then compacts the database's write-ahead log.
 
 ## Limits and notes
 
@@ -115,7 +124,7 @@ The worker doesn't reload code changes, so restart it after pulling updates. Mig
 - **Free-tier quotas:**
   - Gemini's daily caps are small, so scoring can pause until midnight Pacific.
   - JSearch allows about 200 requests a month. RoleRadar uses about 155 and stops at 190.
-- **Privacy:** scoring sends your resume text and job descriptions to Google. On the free tier, Google may use that data to improve its products. `data/` (database and resume) and `.env.local` are git-ignored.
+- **Privacy:** scoring sends your resume text and job descriptions to Google. On the free tier, Google may use that data to improve its products. The database, resume and `.env.local` are never committed.
 - **LinkedIn and Indeed are never scraped.** They're reached only through JSearch.
 - **Applying is manual for now.** Prefilled applications and auto-apply are designed but not built.
 

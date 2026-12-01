@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { schedule } from "node-cron";
 import { createActivityLog, describeRun, describeScore } from "@/lib/activity";
-import { getDb, migrate } from "@/lib/db/client";
+import { backupDb } from "@/lib/db/backup";
+import { getDb, maintainDb, migrate } from "@/lib/db/client";
+import { backupDir, resumeFile } from "@/lib/paths";
 import type { RunResult } from "@/lib/pipeline/ingest";
 import { createRunner } from "@/lib/pipeline/runner";
 import { scorePending } from "@/lib/pipeline/score";
@@ -106,9 +108,24 @@ async function main() {
     if (removed) log(`pruned ${removed} activity entries older than 30 days`);
     const oldRuns = await pruneRuns(db).catch(() => 0);
     if (oldRuns) log(`pruned ${oldRuns} source runs older than ${RUN_RETENTION_DAYS} days`);
+    await maintainDb(db).catch((err) => log("database maintenance failed:", err));
   };
   await prune();
   schedule("0 3 * * *", () => void prune());
+
+  // Daily snapshot to Documents. Also on start, so a Mac that slept through 3:30am still gets one.
+  const backup = async () => {
+    try {
+      const file = await backupDb(db, { dir: backupDir(), resumeFile: resumeFile() });
+      if (file) log(`backed up the database to ${file}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      log("backup failed:", message);
+      await record({ kind: "worker", level: "error", message: `Database backup failed: ${message}` });
+    }
+  };
+  await backup();
+  schedule("30 3 * * *", () => void backup());
 
   for (const [cron, names] of SCHEDULES) schedule(cron, () => void runMany(names));
   log("scheduled:", SCHEDULES.map(([c, n]) => `${n.join(",")} @ ${c}`).join(" | "));

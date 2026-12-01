@@ -4,7 +4,7 @@ import { FRESH_DAYS, freshSince, postedOrSeen } from "@/lib/freshness";
 import { jobs, scores } from "@/lib/db/schema";
 import { COMPANY_CHECK_MINUTES, nextTick } from "@/lib/schedule";
 import { workerStatus } from "./events";
-import { listJobs, type JobWithScore } from "./jobs";
+import { listJobs, type JobRow } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
 
@@ -16,10 +16,10 @@ export type SourceHealth = { source: string; lastRunAt: number; ok: boolean; err
 
 export type Dashboard = {
   /** Fresh jobs you haven't opened or acted on yet (status "new"), newest first. */
-  newJobs: JobWithScore[];
-  topMatches: JobWithScore[];
+  newJobs: JobRow[];
+  topMatches: JobRow[];
   /** Jobs you queued to apply to, at any age. */
-  queued: JobWithScore[];
+  queued: JobRow[];
   counts: { new: number; unscored: number; scoredToday: number };
   sourceHealth: SourceHealth[];
   needsResume: boolean;
