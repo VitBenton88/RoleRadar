@@ -1,31 +1,31 @@
 import { htmlToText } from "@/lib/pipeline/normalize";
-import { getJson, type BoardSource } from "./types";
+import { getJson, items, str, type BoardSource } from "./types";
 
 type RemoteOkItem = {
   position?: string;
-  company?: string;
+  company?: string | null;
   location?: string;
   description?: string;
-  url?: string;
-  apply_url?: string;
+  url?: string | null;
+  apply_url?: string | null;
   epoch?: number;
 };
 
 export const remoteok: BoardSource = {
   name: "remoteok",
   async fetchAll(fetchFn) {
-    const data = await getJson<RemoteOkItem[]>("https://remoteok.com/api", "remoteok", fetchFn);
-    return (Array.isArray(data) ? data : [])
+    const data = await getJson<unknown>("https://remoteok.com/api", "remoteok", fetchFn);
+    return items<RemoteOkItem>(data)
       .filter((j): j is RemoteOkItem & { position: string } => typeof j.position === "string")
       .map((j) => ({
         source: "remoteok",
         ats: "other" as const,
-        company: (j.company ?? "").trim(),
+        company: str(j.company),
         title: j.position,
         locationText: j.location?.trim() || "Remote",
         remote: true,
         description: htmlToText(j.description ?? ""),
-        applyUrl: j.url ?? j.apply_url ?? "",
+        applyUrl: str(j.url) || str(j.apply_url),
         postedAt: j.epoch ? j.epoch * 1000 : null,
       }));
   },

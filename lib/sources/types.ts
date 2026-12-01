@@ -10,6 +10,14 @@ export interface CompanySource {
 }
 
 /** A source that returns jobs across many companies in one call. */
+/** A field from an external API as a trimmed string: "" when it's missing, null or not a string. */
+export const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+/** The object entries of an external API list, skipping nulls and junk; [] if it isn't a list. */
+export function items<T extends object>(v: unknown): T[] {
+  return Array.isArray(v) ? v.filter((x): x is T => typeof x === "object" && x !== null) : [];
+}
+
 export interface BoardSource {
   name: string;
   fetchAll(fetchFn?: FetchFn): Promise<NormalizedJob[]>;

@@ -1,6 +1,6 @@
 import { htmlToText } from "@/lib/pipeline/normalize";
 import { isRelevantTitle } from "@/lib/titles";
-import { getJson, SourceError, type BoardSource } from "./types";
+import { getJson, items, SourceError, str, type BoardSource } from "./types";
 
 const API = "https://hn.algolia.com/api/v1";
 const HIRING_TITLE = /^Ask HN: Who is hiring\?/i;
@@ -29,12 +29,12 @@ export const hn: BoardSource = {
       "hn",
       fetchFn,
     );
-    const thread = search.hits.find((h) => HIRING_TITLE.test(h.title));
+    const thread = items<Hit>(search.hits).find((h) => HIRING_TITLE.test(str(h.title)));
     if (!thread) throw new SourceError("hn", null, "hn: no 'Who is hiring?' thread found");
 
     const item = await getJson<Item>(`${API}/items/${thread.objectID}`, "hn", fetchFn);
-    return (item.children ?? []).flatMap((c) => {
-      if (!c.text) return [];
+    return items<Item>(item.children).flatMap((c) => {
+      if (typeof c.text !== "string" || !c.text) return [];
       const firstLine = htmlToText(c.text.split(/<p>/i)[0]);
       const parsed = parseHnComment(firstLine);
       if (!parsed) return [];

@@ -2,7 +2,7 @@ import type { Db } from "@/lib/db/client";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { quotaUsed, takeQuota } from "@/lib/repo/quota";
 import { getSetting, setSetting } from "@/lib/repo/settings";
-import { PartialFetchError, SourceError, TIMEOUT_MS, type BoardSource, type FetchFn } from "./types";
+import { items, PartialFetchError, SourceError, str, TIMEOUT_MS, type BoardSource, type FetchFn } from "./types";
 
 /** Google for Jobs via RapidAPI: LinkedIn, Indeed, Glassdoor, ZipRecruiter and more. */
 const HOST = "jsearch.p.rapidapi.com";
@@ -29,11 +29,11 @@ export const JSEARCH_QUERIES: JsearchQuery[] = [
 ];
 
 type JsearchJob = {
-  job_title: string;
-  employer_name: string;
+  job_title?: string | null;
+  employer_name?: string | null;
   job_publisher?: string;
-  job_apply_link: string;
-  apply_options?: { apply_link: string; publisher?: string }[];
+  job_apply_link?: string | null;
+  apply_options?: { apply_link?: string | null; publisher?: string }[] | null;
   job_description?: string;
   job_is_remote?: boolean;
   job_posted_at_timestamp?: number | null;
@@ -46,13 +46,15 @@ function toJob(j: JsearchJob): NormalizedJob {
   return {
     source: `jsearch/${j.job_publisher || "web"}`,
     ats: "other",
-    company: j.employer_name.trim(),
-    title: j.job_title,
+    company: str(j.employer_name),
+    title: str(j.job_title),
     locationText: j.job_location || [j.job_city, j.job_state].filter(Boolean).join(", "),
     remote: j.job_is_remote === true,
     description: j.job_description ?? "",
-    applyUrl: j.job_apply_link,
-    altApplyUrls: (j.apply_options ?? []).map((o) => o.apply_link).filter((u) => u && u !== j.job_apply_link),
+    applyUrl: str(j.job_apply_link),
+    altApplyUrls: items<{ apply_link?: unknown }>(j.apply_options)
+      .map((o) => str(o.apply_link))
+      .filter((u) => u && u !== str(j.job_apply_link)),
     postedAt: j.job_posted_at_timestamp ? j.job_posted_at_timestamp * 1000 : null,
   };
 }
@@ -105,13 +107,13 @@ export function createJsearch(
         const resetIn = Number(res.headers.get("x-ratelimit-requests-reset"));
         if (resetIn > 0) await setSetting(db, RESET_KEY, String(Date.now() + resetIn * 1000));
         if (!res.ok) throw new SourceError("jsearch", res.status, `jsearch "${q.query}": HTTP ${res.status}`);
-        let body: { data?: { jobs?: JsearchJob[] } };
+        let body: { data?: { jobs?: unknown } };
         try {
           body = await res.json();
         } catch {
           throw new SourceError("jsearch", res.status, `jsearch "${q.query}": invalid JSON in the response`);
         }
-        return (body.data?.jobs ?? []).map(toJob);
+        return items<JsearchJob>(body.data?.jobs).map(toJob);
       }
     },
 
