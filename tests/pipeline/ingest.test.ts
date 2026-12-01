@@ -46,6 +46,15 @@ describe("filterJobs apply links", () => {
   });
 });
 
+describe("filterJobs text repair", () => {
+  it("repairs garbled UTF-8 in titles, companies, locations and descriptions", () => {
+    const [out] = filterJobs([
+      { ...base, title: "Frontend Engineer â€“ Remote", company: "CafÃ© Co", locationText: "Miami, FL", description: "Weâ€™re hiring" },
+    ]);
+    expect([out.title, out.company, out.description]).toEqual(["Frontend Engineer – Remote", "Café Co", "We’re hiring"]);
+  });
+});
+
 describe("filterJobs with region-only titles", () => {
   it("rejects remote jobs whose title names a non-US region when the location is just 'Anywhere'", () => {
     const remote = { ...base, locationText: "Anywhere", remote: true };

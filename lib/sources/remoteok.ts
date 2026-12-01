@@ -1,4 +1,4 @@
-import { htmlToText } from "@/lib/pipeline/normalize";
+import { htmlToBlocks } from "@/lib/pipeline/normalize";
 import { getJson, items, str, type BoardSource } from "./types";
 
 type RemoteOkItem = {
@@ -24,7 +24,7 @@ export const remoteok: BoardSource = {
         title: j.position,
         locationText: j.location?.trim() || "Remote",
         remote: true,
-        description: htmlToText(j.description ?? ""),
+        description: htmlToBlocks(j.description ?? ""),
         applyUrl: str(j.url) || str(j.apply_url),
         postedAt: j.epoch ? j.epoch * 1000 : null,
       }));

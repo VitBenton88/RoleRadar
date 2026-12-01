@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedupeHash, htmlToText, normalizeCompany } from "@/lib/pipeline/normalize";
+import { dedupeHash, fixMojibake, htmlToBlocks, htmlToText, normalizeCompany } from "@/lib/pipeline/normalize";
 
 describe("dedupeHash", () => {
   it("ignores case, padding, whitespace and Sr./Senior", () => {
@@ -47,5 +47,30 @@ describe("htmlToText", () => {
 
   it("keeps block boundaries as spaces and decodes numeric entities", () => {
     expect(htmlToText("<p>One</p><p>Two&#39;s&nbsp;&#x2014; done</p>")).toBe("One Two's — done");
+  });
+});
+
+describe("htmlToBlocks", () => {
+  it("keeps paragraphs and list items on their own lines for the job page", () => {
+    expect(htmlToBlocks("<p>About us</p><ul><li>React</li><li>TypeScript</li></ul><p>Apply<br>now</p>")).toBe(
+      "About us\n\n• React\n• TypeScript\n\nApply\nnow",
+    );
+  });
+
+  it("decodes escaped HTML and collapses runs of blank lines and spaces", () => {
+    expect(htmlToBlocks("&lt;p&gt;A  &amp;amp;   B&lt;/p&gt;\n\n\n&lt;p&gt;C&lt;/p&gt;")).toBe("A & B\n\nC");
+  });
+});
+
+describe("fixMojibake", () => {
+  it("repairs UTF-8 text that was decoded as Windows-1252", () => {
+    expect(fixMojibake("Front-End Developer â€“ 100% Remote")).toBe("Front-End Developer – 100% Remote");
+    expect(fixMojibake("Weâ€™re hiring a SeÃ±or dev")).toBe("We’re hiring a Señor dev");
+  });
+
+  it("leaves correct text alone, including real accented characters", () => {
+    for (const ok of ["Café – Señor", "Frontend Engineer", "Ã alone is odd but valid", "naïve résumé"]) {
+      expect(fixMojibake(ok)).toBe(ok);
+    }
   });
 });

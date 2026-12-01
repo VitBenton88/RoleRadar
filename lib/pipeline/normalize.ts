@@ -57,17 +57,61 @@ function decodeEntities(s: string): string {
   });
 }
 
-/** Plain text from HTML that may itself be entity-escaped (Greenhouse returns `&lt;p&gt;`). */
-export function htmlToText(html: string): string {
+/** Undo entity-escaping until the markup shows (Greenhouse returns `&lt;p&gt;`, sometimes double-escaped). */
+function unescapeMarkup(html: string): string {
   let s = html;
-  // Decode until stable so double-escaped content (&amp;lt;) unwraps fully.
   for (let i = 0; i < 3 && /&[#a-z0-9]+;/i.test(s); i++) {
     const next = decodeEntities(s);
     if (next === s) break;
     s = next;
     if (/<[a-z/]/i.test(s)) break; // markup revealed; finish decoding after stripping
   }
-  return decodeEntities(s.replace(/<[^>]*>/g, " "))
+  return s;
+}
+
+/** Plain text on one line, from HTML that may itself be entity-escaped. */
+export function htmlToText(html: string): string {
+  return decodeEntities(unescapeMarkup(html).replace(/<[^>]*>/g, " "))
     .replace(/\s+/g, " ")
     .trim();
+}
+
+const BLOCK_TAG = /<\/?(?:p|div|ul|ol|h[1-6]|section|blockquote|table|tr)\b[^>]*>/gi;
+
+/** Plain text that keeps paragraphs (blank line), line breaks and list items ("• "), for job descriptions. */
+export function htmlToBlocks(html: string): string {
+  const marked = unescapeMarkup(html)
+    .replace(/<li\b[^>]*>/gi, "\n• ")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(BLOCK_TAG, "\n\n")
+    .replace(/<[^>]*>/g, " ");
+  return decodeEntities(marked)
+    .split("\n")
+    .map((line) => line.replace(/[ \t\u00a0]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/** Windows-1252 characters for bytes 0x80–0x9F, which is how they appear when UTF-8 is misread. */
+const CP1252: Record<string, number> = {
+  "€": 0x80, "‚": 0x82, "ƒ": 0x83, "„": 0x84, "…": 0x85, "†": 0x86, "‡": 0x87, "ˆ": 0x88, "‰": 0x89, "Š": 0x8a,
+  "‹": 0x8b, "Œ": 0x8c, "Ž": 0x8e, "‘": 0x91, "’": 0x92, "“": 0x93, "”": 0x94, "•": 0x95, "–": 0x96, "—": 0x97,
+  "˜": 0x98, "™": 0x99, "š": 0x9a, "›": 0x9b, "œ": 0x9c, "ž": 0x9e, "Ÿ": 0x9f,
+};
+const CONT = `[\\u0080-\\u00BF${Object.keys(CP1252).join("")}]`;
+/** A UTF-8 lead byte read as a Latin character, followed by the right number of continuation bytes. */
+const MOJIBAKE = new RegExp(`[\\u00C2-\\u00DF]${CONT}|[\\u00E0-\\u00EF]${CONT}{2}|[\\u00F0-\\u00F4]${CONT}{3}`, "g");
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/** Repair text a feed sent as UTF-8 misread as Windows-1252 ("â€“" → "–", "Ã©" → "é"). Leaves valid text alone. */
+export function fixMojibake(s: string): string {
+  return s.replace(MOJIBAKE, (seq) => {
+    const bytes = [...seq].map((ch) => CP1252[ch] ?? ch.codePointAt(0)!);
+    try {
+      return utf8.decode(Uint8Array.from(bytes));
+    } catch {
+      return seq;
+    }
+  });
 }

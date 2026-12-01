@@ -1,4 +1,4 @@
-import { htmlToText } from "@/lib/pipeline/normalize";
+import { htmlToBlocks, htmlToText } from "@/lib/pipeline/normalize";
 import { isRelevantTitle } from "@/lib/titles";
 import { getJson, items, SourceError, str, type BoardSource } from "./types";
 
@@ -44,7 +44,7 @@ export const hn: BoardSource = {
           ats: "other" as const,
           ...parsed,
           remote: false,
-          description: htmlToText(c.text.replace(/<p>/gi, " ")),
+          description: htmlToBlocks(c.text),
           applyUrl: `https://news.ycombinator.com/item?id=${c.id}`,
           postedAt: c.created_at_i ? c.created_at_i * 1000 : null,
         },

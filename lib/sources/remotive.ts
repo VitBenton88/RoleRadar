@@ -1,4 +1,4 @@
-import { htmlToText } from "@/lib/pipeline/normalize";
+import { htmlToBlocks } from "@/lib/pipeline/normalize";
 import { getJson, items, str, toMs, type BoardSource } from "./types";
 
 type RemotiveJob = {
@@ -25,7 +25,7 @@ export const remotive: BoardSource = {
       title: str(j.title),
       locationText: j.candidate_required_location?.trim() || "Remote",
       remote: true,
-      description: htmlToText(j.description ?? ""),
+      description: htmlToBlocks(j.description ?? ""),
       applyUrl: str(j.url),
       postedAt: toMs(j.publication_date),
     }));

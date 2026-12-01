@@ -6,7 +6,7 @@ import { closeMissingJobs, upsertJobs } from "@/lib/repo/jobs";
 import { recordRun, type RunResult } from "@/lib/repo/runs";
 import { PartialFetchError, type BoardSource, type CompanySource, type FetchFn } from "@/lib/sources/types";
 import { isRelevantTitle } from "@/lib/titles";
-import { dedupeHash, type NormalizedJob } from "./normalize";
+import { dedupeHash, fixMojibake, type NormalizedJob } from "./normalize";
 
 export type { RunResult };
 
@@ -22,8 +22,19 @@ export function isWebUrl(u: string): boolean {
   }
 }
 
+/** Some feeds send UTF-8 that was misread on their side ("â€“"); repair the text fields. */
+function repairText(j: NormalizedJob): NormalizedJob {
+  return {
+    ...j,
+    title: fixMojibake(j.title),
+    company: fixMojibake(j.company),
+    locationText: fixMojibake(j.locationText),
+    description: fixMojibake(j.description),
+  };
+}
+
 export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: LocClass })[] {
-  return jobs.flatMap((j) => {
+  return jobs.map(repairText).flatMap((j) => {
     if (!isRelevantTitle(j.title) || !isWebUrl(j.applyUrl)) return [];
     const locClass = classifyJobLocation(j.locationText, j.remote, j.title);
     if (locClass === "reject") return [];

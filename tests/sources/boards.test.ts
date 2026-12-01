@@ -75,7 +75,7 @@ describe("hn", () => {
       company: "Acme",
       locationText: "REMOTE (US)",
       applyUrl: "https://news.ycombinator.com/item?id=1",
-      description: "Acme | Senior Frontend Engineer | REMOTE (US) | $150k We build things & stuff.",
+      description: "Acme | Senior Frontend Engineer | REMOTE (US) | $150k\n\nWe build things & stuff.",
       postedAt: 1793635303000,
     });
   });

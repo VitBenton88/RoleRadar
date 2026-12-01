@@ -1,4 +1,4 @@
-import { htmlToText } from "@/lib/pipeline/normalize";
+import { htmlToBlocks } from "@/lib/pipeline/normalize";
 import { getJson, items, str, toMs, type CompanySource } from "./types";
 
 type GhJob = {
@@ -23,7 +23,7 @@ export const greenhouse: CompanySource = {
       title: str(j.title),
       locationText: j.location?.name ?? "",
       remote: false,
-      description: htmlToText(j.content ?? ""),
+      description: htmlToBlocks(j.content ?? ""),
       applyUrl: str(j.absolute_url),
       postedAt: toMs(j.first_published ?? j.updated_at),
     }));
