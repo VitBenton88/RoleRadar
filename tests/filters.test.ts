@@ -3,7 +3,7 @@ import { parseJobFilters } from "@/lib/filters";
 
 describe("parseJobFilters", () => {
   it("defaults to active jobs (new, seen, queued)", () => {
-    expect(parseJobFilters({})).toEqual({ status: ["new", "seen", "queued"], sort: "newest" });
+    expect(parseJobFilters({})).toEqual({ status: ["new", "seen", "queued"]});
   });
 
   it("parses q, loc, minScore and a single status", () => {
@@ -12,7 +12,6 @@ describe("parseJobFilters", () => {
       locClass: "south_florida",
       minScore: 80,
       status: ["applied"],
-      sort: "newest",
     });
   });
 
@@ -20,17 +19,15 @@ describe("parseJobFilters", () => {
     expect(parseJobFilters({ loc: "mars", minScore: "abc", status: ["bogus"], q: ["a", "b"] })).toEqual({
       q: "a",
       status: ["new", "seen", "queued"],
-      sort: "newest",
     });
   });
 
   it("status=all includes every status", () => {
-    expect(parseJobFilters({ status: "all" })).toEqual({ sort: "newest" });
+    expect(parseJobFilters({ status: "all" })).toEqual({});
   });
 
-  it("sorts newest first by default, by score on request, and ignores unknown sorts", () => {
-    expect(parseJobFilters({ sort: "score" }).sort).toBe("score");
-    expect(parseJobFilters({ sort: "random" }).sort).toBe("newest");
+  it("has no sort option: lists are always best match first", () => {
+    expect(parseJobFilters({ sort: "newest" })).not.toHaveProperty("sort");
   });
 });
 

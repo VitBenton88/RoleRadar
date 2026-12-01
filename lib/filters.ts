@@ -20,7 +20,6 @@ export function parseJobFilters(params: Params): ListJobsOptions {
   if (first(params.minScore) && Number.isFinite(min)) out.minScore = min;
   const status = first(params.status);
   if (status !== "all") out.status = isJobStatus(status) ? [status] : ACTIVE;
-  out.sort = first(params.sort) === "score" ? "score" : "newest";
   return out;
 }
 

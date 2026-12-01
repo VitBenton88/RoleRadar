@@ -29,11 +29,7 @@ export type ListJobsOptions = {
   limit?: number;
   /** Only jobs posted (or, when undated, first seen) at or after this time. */
   postedSince?: number;
-  /** score (default): best match first. newest: most recently posted first. applied: most recently applied first. */
-  sort?: JobSort;
 };
-
-export type JobSort = "score" | "newest" | "applied";
 
 type Incoming = NormalizedJob & { locClass: LocClass; companyId?: number | null };
 
@@ -89,12 +85,8 @@ const withScore = {
   salary: scores.salary,
 };
 
-/** Each sort, with ties broken by id so the order is stable. */
-const ORDER_BY: Record<JobSort, SQL[]> = {
-  score: [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)],
-  newest: [desc(postedOrSeen), asc(jobs.id)],
-  applied: [desc(jobs.appliedAt), asc(jobs.id)],
-};
+/** Every list is best match first: unscored last, then most recently found, with ties broken by id so the order is stable. */
+const BEST_MATCH_FIRST = [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)];
 
 export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobRow[]> {
   const where: SQL[] = [];
@@ -114,7 +106,7 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobR
     .from(jobs)
     .leftJoin(scores, eq(scores.jobId, jobs.id))
     .where(where.length ? and(...where) : undefined)
-    .orderBy(...ORDER_BY[opts.sort ?? "score"])
+    .orderBy(...BEST_MATCH_FIRST)
     .limit(opts.limit ?? 500);
   return rows as JobRow[];
 }

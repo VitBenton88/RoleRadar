@@ -32,9 +32,11 @@ const idOf = async (db: Awaited<ReturnType<typeof testDb>>, title: string) =>
   (await listJobs(db, {})).find((j) => j.title === title)!.id;
 
 describe("getDashboard", () => {
-  it("lists unopened jobs as new, newest first", async () => {
-    const d = await getDashboard(await seeded(), T + 10);
-    expect(d.newJobs.map((j) => j.title)).toEqual(["New Frontend", "Old Frontend"]);
+  it("lists unopened jobs as new, best match first", async () => {
+    const db = await seeded();
+    await db.insert(scores).values({ jobId: await idOf(db, "Old Frontend"), score: 90, reasons: [], redFlags: [], model: "t", createdAt: T });
+    const d = await getDashboard(db, T + 10);
+    expect(d.newJobs.map((j) => j.title)).toEqual(["Old Frontend", "New Frontend"]);
   });
 
   it("keeps a job new until it's opened or acted on, so a refresh doesn't clear the list", async () => {

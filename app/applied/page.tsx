@@ -8,7 +8,7 @@ export const metadata = { title: "Applied · RoleRadar" };
 async function AppliedList() {
   const db = await appDb();
   const now = await requestNow();
-  const jobs = await listJobs(db, { status: "applied", sort: "applied", limit: 1000 });
+  const jobs = await listJobs(db, { status: "applied", limit: 1000 });
   return (
     <div className="space-y-3">
       <p className="font-mono text-xs text-muted-foreground">

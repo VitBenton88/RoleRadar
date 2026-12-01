@@ -55,10 +55,6 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
           <option value="closed">Closed</option>
           <option value="all">All</option>
         </select>
-        <select name="sort" defaultValue={value("sort") || "newest"} aria-label="Sort" className={cn(selectClass, "w-full sm:w-auto")}>
-          <option value="newest">Newest</option>
-          <option value="score">Best match</option>
-        </select>
         <Button type="submit" variant="outline">
           Filter
         </Button>
