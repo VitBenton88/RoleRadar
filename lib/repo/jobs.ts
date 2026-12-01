@@ -29,7 +29,7 @@ export type ListJobsOptions = {
   limit?: number;
   /** Only jobs posted (or, when undated, first seen) at or after this time. */
   postedSince?: number;
-  /** score (default): best match first. newest: most recently posted first. */
+  /** score (default): best match first. newest: most recently posted first. applied: most recently applied first. */
   sort?: JobSort;
 };
 
@@ -89,6 +89,13 @@ const withScore = {
   salary: scores.salary,
 };
 
+/** Each sort, with ties broken by id so the order is stable. */
+const ORDER_BY: Record<JobSort, SQL[]> = {
+  score: [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)],
+  newest: [desc(postedOrSeen), asc(jobs.id)],
+  applied: [desc(jobs.appliedAt), asc(jobs.id)],
+};
+
 export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobRow[]> {
   const where: SQL[] = [];
   if (opts.status) where.push(inArray(jobs.status, ([] as JobStatus[]).concat(opts.status)));
@@ -107,13 +114,7 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobR
     .from(jobs)
     .leftJoin(scores, eq(scores.jobId, jobs.id))
     .where(where.length ? and(...where) : undefined)
-    .orderBy(
-      ...(opts.sort === "newest"
-        ? [desc(postedOrSeen), asc(jobs.id)]
-        : opts.sort === "applied"
-          ? [desc(jobs.appliedAt), asc(jobs.id)]
-          : [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)]),
-    )
+    .orderBy(...ORDER_BY[opts.sort ?? "score"])
     .limit(opts.limit ?? 500);
   return rows as JobRow[];
 }

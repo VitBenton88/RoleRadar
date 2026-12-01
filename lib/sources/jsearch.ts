@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import type { Db } from "@/lib/db/client";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { quotaUsed, takeQuota } from "@/lib/repo/quota";
@@ -74,7 +75,7 @@ export function createJsearch(
         for (const q of queries) jobs.push(...(await search(q)));
       } catch (err) {
         // Earlier searches were already paid for: keep their results.
-        if (jobs.length) throw new PartialFetchError((err as Error).message, jobs);
+        if (jobs.length) throw new PartialFetchError(errorMessage(err), jobs);
         throw err;
       }
       return jobs;
@@ -100,7 +101,7 @@ export function createJsearch(
             signal: AbortSignal.timeout(TIMEOUT_MS),
           });
         } catch (err) {
-          throw new SourceError("jsearch", null, `jsearch: ${(err as Error).message}`);
+          throw new SourceError("jsearch", null, `jsearch: ${errorMessage(err)}`);
         }
         const nowLeft = res.headers.get("x-ratelimit-requests-remaining");
         if (nowLeft !== null) await setSetting(db, REMAINING_KEY, nowLeft);

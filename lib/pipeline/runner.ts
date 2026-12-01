@@ -1,6 +1,7 @@
 import type { Db } from "@/lib/db/client";
 import type { BoardSource, CompanySource } from "@/lib/sources/types";
-import { ingestBoardSource, ingestCompanySource, type RunResult } from "./ingest";
+import type { RunResult } from "@/lib/repo/runs";
+import { ingestBoardSource, ingestCompanySource } from "./ingest";
 
 export type RunnerConfig = {
   companies: CompanySource[];

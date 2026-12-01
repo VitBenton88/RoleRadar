@@ -1,4 +1,5 @@
 import type { Db } from "@/lib/db/client";
+import { errorMessage } from "@/lib/errors";
 import { discoverCompanies } from "@/lib/discovery";
 import { classifyJobLocation, type LocClass } from "@/lib/location";
 import { listCompanies, markCompanyChecked } from "@/lib/repo/companies";
@@ -8,7 +9,6 @@ import { PartialFetchError, type BoardSource, type CompanySource, type FetchFn }
 import { isRelevantTitle } from "@/lib/titles";
 import { dedupeHash, fixMojibake, type NormalizedJob } from "./normalize";
 
-export type { RunResult };
 
 export type IngestOptions = { concurrency?: number; fetchFn?: FetchFn; now?: number };
 
@@ -43,7 +43,6 @@ export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: 
   });
 }
 
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** Poll every active company on one ATS. A failing company is logged and skipped. */
 export async function ingestCompanySource(db: Db, src: CompanySource, opts: IngestOptions = {}): Promise<RunResult> {
@@ -73,7 +72,7 @@ export async function ingestCompanySource(db: Db, src: CompanySource, opts: Inge
         result.kept += kept.length;
         await markCompanyChecked(db, c.id, opts.now ?? Date.now(), kept.length > 0);
       } catch (err) {
-        const msg = message(err);
+        const msg = errorMessage(err);
         result.errors.push(msg.startsWith(`${c.slug}:`) ? msg : `${c.slug}: ${msg}`);
       }
     }
@@ -106,7 +105,7 @@ export async function ingestBoardSource(db: Db, src: BoardSource, opts: IngestOp
     const discovered = await discoverCompanies(db, links, src.name);
     if (discovered.length) result.discovered = discovered;
   } catch (err) {
-    result.errors.push(message(err));
+    result.errors.push(errorMessage(err));
   }
   const notes = await src.notes?.().catch(() => []);
   if (notes?.length) result.notes = notes;

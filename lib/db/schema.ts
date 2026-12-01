@@ -39,7 +39,7 @@ export const jobs = sqliteTable("jobs", {
   status: text("status").$type<JobStatus>().notNull().default("new"),
   /** When you marked it applied; cleared if you uncheck it. */
   appliedAt: integer("applied_at"),
-  /** Scoring attempts that failed on this job (not counting rate limits); it stops being retried at 3. */
+  /** Scoring attempts that failed on this job (not counting rate limits); see MAX_SCORE_FAILURES in lib/pipeline/score.ts. */
   scoreFailures: integer("score_failures").notNull().default(0),
 }, (t) => [index("jobs_company_status").on(t.companyId, t.status)]);
 
@@ -105,7 +105,6 @@ export const events = sqliteTable(
 export type Company = typeof companies.$inferSelect;
 export type ActivityEvent = typeof events.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
-export type Score = typeof scores.$inferSelect;
 export type Profile = typeof profile.$inferSelect;
 export type Run = typeof runs.$inferSelect;
 

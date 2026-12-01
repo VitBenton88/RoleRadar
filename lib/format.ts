@@ -27,3 +27,12 @@ export function dayLabel(t: number, now: number = Date.now()): string {
   if (days === 1) return "Yesterday";
   return new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
+
+/** Fixed locale so the server render and the browser agree (no hydration mismatch). */
+export const formatDateTime = (t: number) =>
+  new Date(t).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+
+/** "Nov 30", or empty for older applied jobs recorded before dates were kept. */
+export function formatDay(t: number | null): string {
+  return t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+}

@@ -6,8 +6,9 @@ import { SourceHealthStrip } from "@/components/source-health";
 import { WorkerStatusLine } from "@/components/worker-status";
 import { appDb, requestNow } from "@/lib/db/app";
 import { getLlm } from "@/lib/llm";
-import { getDashboard, TOP_MATCH_MAX_AGE_DAYS, TOP_MATCH_MIN } from "@/lib/repo/dashboard";
-import { needsAttention } from "@/lib/schedule";
+import { FRESH_DAYS } from "@/lib/freshness";
+import { getDashboard, TOP_MATCH_MIN } from "@/lib/repo/dashboard";
+import { COMPANY_CHECK_MINUTES, needsAttention } from "@/lib/schedule";
 import { toListItems } from "@/lib/repo/jobs";
 
 function Notice({ children }: { children: React.ReactNode }) {
@@ -58,7 +59,7 @@ async function DashboardContent() {
                 New <span className="font-mono text-muted-foreground">({d.newJobs.length})</span>
               </h2>
               <p className="text-xs text-muted-foreground">
-                Posted in the last {TOP_MATCH_MAX_AGE_DAYS} days and not opened yet. Open, check off, queue or dismiss a
+                Posted in the last {FRESH_DAYS} days and not opened yet. Open, check off, queue or dismiss a
                 job to clear it.
               </p>
             </div>
@@ -67,7 +68,10 @@ async function DashboardContent() {
           <JobList jobs={toListItems(d.newJobs)} now={now} keyboard empty="You're all caught up." />
         </section>
       ) : (
-        <EmptyLine title="New" note="You're all caught up. The worker checks company boards every 20 minutes." />
+        <EmptyLine
+          title="New"
+          note={`You're all caught up. The worker checks company boards every ${COMPANY_CHECK_MINUTES} minutes.`}
+        />
       )}
 
       {d.queued.length > 0 && (
@@ -86,7 +90,7 @@ async function DashboardContent() {
               Top matches
             </h2>
             <p className="text-xs text-muted-foreground">
-              Scored {TOP_MATCH_MIN}+ and posted in the last {TOP_MATCH_MAX_AGE_DAYS} days
+              Scored {TOP_MATCH_MIN}+ and posted in the last {FRESH_DAYS} days
             </p>
           </div>
           {/* Shortcuts drive one list at a time: New when it has jobs, otherwise this one. */}
@@ -96,7 +100,7 @@ async function DashboardContent() {
           jobs={toListItems(d.topMatches)}
           now={now}
           keyboard={keyboardOnTop}
-          empty={`No jobs scored ${TOP_MATCH_MIN}+ in the last ${TOP_MATCH_MAX_AGE_DAYS} days.`}
+          empty={`No jobs scored ${TOP_MATCH_MIN}+ in the last ${FRESH_DAYS} days.`}
         />
       </section>
 

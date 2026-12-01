@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 export function SourceHealthStrip({ sources, now }: { sources: SourceHealth[]; now: number }) {
   if (sources.length === 0) {
-    return <p className="text-sm text-muted-foreground">No runs yet. Start the worker with <code className="font-mono">npm run worker</code>.</p>;
+    return <p className="text-sm text-muted-foreground">No runs yet. Start it with <code className="font-mono">npm run dev:all</code>.</p>;
   }
   return (
     <ul className="flex flex-wrap gap-2">

@@ -25,7 +25,6 @@ export const DEFAULT_GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
 ];
-export const DEFAULT_GEMINI_MODEL = DEFAULT_GEMINI_MODELS[0];
 
 /** GEMINI_MODELS (comma-separated) replaces the chain; GEMINI_MODEL just moves one model to the front. */
 export function geminiModels(env: Env = process.env): string[] {

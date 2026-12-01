@@ -1,16 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import { schedule } from "node-cron";
 import { createActivityLog, describeRun, describeScore } from "@/lib/activity";
+import { errorMessage } from "@/lib/errors";
 import { backupDb } from "@/lib/db/backup";
 import { getDb, maintainDb, migrate } from "@/lib/db/client";
 import { backupDir, resumeFile } from "@/lib/paths";
-import type { RunResult } from "@/lib/pipeline/ingest";
+import type { RunResult } from "@/lib/repo/runs";
 import { createRunner } from "@/lib/pipeline/runner";
 import { scorePending } from "@/lib/pipeline/score";
 import { seedCompanies, type SeedCompany } from "@/lib/repo/companies";
 import { pruneEvents, recordHeartbeat } from "@/lib/repo/events";
 import { latestRuns, pruneRuns, RUN_RETENTION_DAYS } from "@/lib/repo/runs";
-import { COMPANY_CHECK_MINUTES, isDue } from "@/lib/schedule";
+import { isDue, SOURCE_SCHEDULES } from "@/lib/schedule";
 import { createJsearch } from "@/lib/sources/jsearch";
 import { ashby } from "@/lib/sources/ashby";
 import { greenhouse } from "@/lib/sources/greenhouse";
@@ -20,12 +21,6 @@ import { remoteok } from "@/lib/sources/remoteok";
 import { remotive } from "@/lib/sources/remotive";
 import { workable } from "@/lib/sources/workable";
 
-const SCHEDULES: [cron: string, sources: string[]][] = [
-  [`*/${COMPANY_CHECK_MINUTES} * * * *`, ["greenhouse", "lever", "ashby", "workable"]],
-  ["0 * * * *", ["remotive", "remoteok"]],
-  ["0 9 * * *", ["hn"]],
-  ["0 8 * * *", ["jsearch"]], // ~5 requests/day against a 200/month free plan
-];
 /** Sources that spend a paid/limited quota: skipped in the startup sweep unless they're overdue. */
 const QUOTA_SOURCES = new Map([["jsearch", 20]]); // name → hours between runs
 const HEARTBEAT_MS = 60_000;
@@ -49,7 +44,7 @@ async function afterRun(result: RunResult): Promise<void> {
   await record(...describeRun(result));
 
   const s = await scorePending(db, undefined, {
-    onError: (id, err) => log(`score job ${id} failed:`, err instanceof Error ? err.message.slice(0, 160) : err),
+    onError: (id, err) => log(`score job ${id} failed:`, errorMessage(err).slice(0, 160)),
   });
   const entry = describeScore(s);
   if (entry) {
@@ -119,16 +114,15 @@ async function main() {
       const file = await backupDb(db, { dir: backupDir(), resumeFile: resumeFile() });
       if (file) log(`backed up the database to ${file}`);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      log("backup failed:", message);
-      await record({ kind: "worker", level: "error", message: `Database backup failed: ${message}` });
+      log("backup failed:", errorMessage(err));
+      await record({ kind: "worker", level: "error", message: `Database backup failed: ${errorMessage(err)}` });
     }
   };
   await backup();
   schedule("30 3 * * *", () => void backup());
 
-  for (const [cron, names] of SCHEDULES) schedule(cron, () => void runMany(names));
-  log("scheduled:", SCHEDULES.map(([c, n]) => `${n.join(",")} @ ${c}`).join(" | "));
+  for (const { cron, sources } of SOURCE_SCHEDULES) schedule(cron, () => void runMany(sources));
+  log("scheduled:", SOURCE_SCHEDULES.map((s) => `${s.sources.join(",")} @ ${s.cron}`).join(" | "));
   // Initial sweep on start. Quota-limited sources only run if overdue (e.g. the Mac slept through 8am).
   const lastRun = new Map((await latestRuns(db)).map((r) => [r.source, r.startedAt]));
   const now = Date.now();

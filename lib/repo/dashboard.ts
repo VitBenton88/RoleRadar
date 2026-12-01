@@ -1,6 +1,6 @@
 import { and, count, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { FRESH_DAYS, freshSince, postedOrSeen } from "@/lib/freshness";
+import { freshSince, postedOrSeen } from "@/lib/freshness";
 import { jobs, scores } from "@/lib/db/schema";
 import { COMPANY_CHECK_MINUTES, nextTick } from "@/lib/schedule";
 import { workerStatus } from "./events";
@@ -9,8 +9,6 @@ import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
 
 export const TOP_MATCH_MIN = 75;
-/** Top matches only shows postings this fresh; older ones are still on the Jobs page. */
-export const TOP_MATCH_MAX_AGE_DAYS = FRESH_DAYS;
 
 export type SourceHealth = { source: string; lastRunAt: number; ok: boolean; error: string | null };
 

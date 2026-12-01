@@ -1,12 +1,12 @@
 import type { Llm } from "./index";
+import { errorMessage } from "@/lib/errors";
 
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The model's free daily allowance is used up (resets at midnight Pacific). */
-export const isDailyQuota = (err: unknown) => /PerDay/i.test(message(err));
+export const isDailyQuota = (err: unknown) => /PerDay/i.test(errorMessage(err));
 /** Momentary: overloaded (503) or a per-minute limit. Another model may answer right now. */
 const isMomentary = (err: unknown) =>
-  !isDailyQuota(err) && /\b(?:429|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE_EXCEEDED|high demand|overloaded|rate limit|timed? ?out/i.test(message(err));
+  !isDailyQuota(err) && /\b(?:429|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE|DEADLINE_EXCEEDED|high demand|overloaded|rate limit|timed? ?out/i.test(errorMessage(err));
 
 /** Google resets free-tier daily quotas at midnight Pacific time. */
 export function nextPacificMidnight(now: number): number {
@@ -36,6 +36,8 @@ export function offsetHours(name: string | undefined): number {
  * today's quota, the next one usually still answers. Models out of daily quota are skipped
  * until midnight Pacific. `name` reports the model that answered last.
  */
+const ALL_OUT_OF_QUOTA = "All Gemini models used up today's free quota (PerDay); resumes after midnight Pacific";
+
 export function createFallbackLlm(models: Llm[], clock: () => number = Date.now): Llm {
   const outUntil = new Map<string, number>();
   let lastName = models[0]?.name ?? "none";
@@ -48,7 +50,7 @@ export function createFallbackLlm(models: Llm[], clock: () => number = Date.now)
       const now = clock();
       const available = models.filter((m) => (outUntil.get(m.name) ?? 0) <= now);
       if (available.length === 0) {
-        throw new Error("All Gemini models used up today's free quota (PerDay); resumes after midnight Pacific");
+        throw new Error(ALL_OUT_OF_QUOTA);
       }
       let lastErr: unknown;
       for (const m of available) {
@@ -63,7 +65,7 @@ export function createFallbackLlm(models: Llm[], clock: () => number = Date.now)
         }
       }
       if (models.every((m) => (outUntil.get(m.name) ?? 0) > now)) {
-        throw new Error("All Gemini models used up today's free quota (PerDay); resumes after midnight Pacific");
+        throw new Error(ALL_OUT_OF_QUOTA);
       }
       throw lastErr;
     },

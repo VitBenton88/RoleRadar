@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import type { AtsName } from "@/lib/db/schema";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 
@@ -9,7 +10,6 @@ export interface CompanySource {
   fetchCompany(slug: string, companyName: string, fetchFn?: FetchFn): Promise<NormalizedJob[]>;
 }
 
-/** A source that returns jobs across many companies in one call. */
 /** A field from an external API as a trimmed string: "" when it's missing, null or not a string. */
 export const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
@@ -18,6 +18,7 @@ export function items<T extends object>(v: unknown): T[] {
   return Array.isArray(v) ? v.filter((x): x is T => typeof x === "object" && x !== null) : [];
 }
 
+/** A source that returns jobs across many companies in one call. */
 export interface BoardSource {
   name: string;
   fetchAll(fetchFn?: FetchFn): Promise<NormalizedJob[]>;
@@ -60,26 +61,25 @@ export async function getJson<T>(
   url: string,
   slug: string,
   fetchFn: FetchFn = fetch,
-  headers: Record<string, string> = {},
 ): Promise<T> {
   try {
-    return await getJsonOnce<T>(url, slug, fetchFn, headers);
+    return await getJsonOnce<T>(url, slug, fetchFn);
   } catch (err) {
     if (!(err instanceof Retryable)) throw err;
     await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
-    return getJsonOnce<T>(url, slug, fetchFn, headers);
+    return getJsonOnce<T>(url, slug, fetchFn);
   }
 }
 
-async function getJsonOnce<T>(url: string, slug: string, fetchFn: FetchFn, headers: Record<string, string>): Promise<T> {
+async function getJsonOnce<T>(url: string, slug: string, fetchFn: FetchFn): Promise<T> {
   let res: Response;
   try {
     res = await fetchFn(url, {
-      headers: { accept: "application/json", "user-agent": "RoleRadar/1.0", ...headers },
+      headers: { accept: "application/json", "user-agent": "RoleRadar/1.0" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
-    throw new Retryable(slug, null, `${slug}: ${(err as Error).message}`);
+    throw new Retryable(slug, null, `${slug}: ${errorMessage(err)}`);
   }
   if (res.status >= 500) throw new Retryable(slug, res.status);
   if (!res.ok) throw new SourceError(slug, res.status);

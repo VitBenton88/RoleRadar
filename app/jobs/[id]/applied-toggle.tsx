@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useState } from "react";
 import { Check } from "lucide-react";
-import { formatDay } from "@/components/job-list";
+import { formatDay } from "@/lib/format";
+import { patchStatus } from "@/lib/job-status-client";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -23,13 +24,9 @@ export function AppliedToggle({ id, applied, appliedAt }: { id: number; applied:
     setBusy(true);
     setError(false);
     setState({ applied: next, appliedAt: next ? (state.appliedAt ?? Date.now()) : null });
-    const res = await fetch(`/api/jobs/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status: next ? "applied" : "seen" }),
-    }).catch(() => null);
+    const ok = await patchStatus(id, next ? "applied" : "seen");
     setBusy(false);
-    if (!res?.ok) {
+    if (!ok) {
       setState(before);
       setError(true);
       return;

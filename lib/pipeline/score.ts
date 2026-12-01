@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
+import { errorMessage } from "@/lib/errors";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores } from "@/lib/db/schema";
@@ -20,9 +21,13 @@ export type ScoreResult = {
 
 const RATE_LIMIT_RE = /\b429\b|RESOURCE_EXHAUSTED|rate limit|quota/i;
 const UNAVAILABLE_RE = /\b503\b|UNAVAILABLE|high demand|overloaded/i;
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
-export const isRateLimit = (err: unknown) => RATE_LIMIT_RE.test(message(err));
-export const isUnavailable = (err: unknown) => UNAVAILABLE_RE.test(message(err));
+/** Errors that would fail the rest of the batch too: stop and retry next cycle. */
+function batchStop(err: unknown): ScoreResult["skipped"] {
+  if (isDailyQuota(err)) return "daily_quota";
+  if (RATE_LIMIT_RE.test(errorMessage(err))) return "rate_limited";
+  if (UNAVAILABLE_RE.test(errorMessage(err))) return "unavailable";
+  return null;
+}
 
 export type ScoreOptions = { limit?: number; now?: number; onError?: (jobId: number, err: unknown) => void };
 
@@ -106,17 +111,9 @@ async function scoreBatch(
     } catch (err) {
       result.failed++;
       opts.onError?.(job.id, err);
-      // The rest would fail too; stop and retry next cycle.
-      if (isDailyQuota(err)) {
-        result.skipped = "daily_quota";
-        break;
-      }
-      if (isRateLimit(err)) {
-        result.skipped = "rate_limited";
-        break;
-      }
-      if (isUnavailable(err)) {
-        result.skipped = "unavailable";
+      const stop = batchStop(err);
+      if (stop) {
+        result.skipped = stop;
         break;
       }
       // Something about this job itself (blocked, unparseable reply): count it so it can't use up quota forever.

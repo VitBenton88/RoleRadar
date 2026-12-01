@@ -10,21 +10,9 @@ import { Button } from "@/components/ui/button";
 import type { JobListItem } from "@/lib/repo/jobs";
 import { applyLocal, mergeFromServer, restoreJob } from "@/lib/job-list-state";
 import type { PatchableStatus } from "@/lib/statuses";
-import { timeAgo } from "@/lib/format";
+import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
+import { patchStatus } from "@/lib/job-status-client";
 import { cn } from "@/lib/utils";
-
-async function patchStatus(id: number, status: PatchableStatus): Promise<boolean> {
-  try {
-    const res = await fetch(`/api/jobs/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
-}
 
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
@@ -219,15 +207,6 @@ export function JobList({
     </ul>
     </>
   );
-}
-
-/** Fixed locale so the server render and the browser agree (no hydration mismatch). */
-const formatDateTime = (t: number) =>
-  new Date(t).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
-
-/** "Nov 30", or empty for older applied jobs recorded before dates were kept. */
-export function formatDay(t: number | null): string {
-  return t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
 }
 
 export function AppliedCheckbox({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
