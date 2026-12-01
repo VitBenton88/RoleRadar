@@ -2,7 +2,7 @@ import type { Db } from "@/lib/db/client";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { quotaUsed, takeQuota } from "@/lib/repo/quota";
 import { getSetting, setSetting } from "@/lib/repo/settings";
-import { SourceError, TIMEOUT_MS, type BoardSource, type FetchFn } from "./types";
+import { PartialFetchError, SourceError, TIMEOUT_MS, type BoardSource, type FetchFn } from "./types";
 
 /** Google for Jobs via RapidAPI: LinkedIn, Indeed, Glassdoor, ZipRecruiter and more. */
 const HOST = "jsearch.p.rapidapi.com";
@@ -66,8 +66,18 @@ export function createJsearch(
 
     async fetchAll(fetchFn: FetchFn = fetch) {
       if (!apiKey) throw new SourceError("jsearch", null, "jsearch: RAPIDAPI_KEY is not set in .env.local");
+      const key = apiKey;
       const jobs: NormalizedJob[] = [];
-      for (const q of queries) {
+      try {
+        for (const q of queries) jobs.push(...(await search(q)));
+      } catch (err) {
+        // Earlier searches were already paid for: keep their results.
+        if (jobs.length) throw new PartialFetchError((err as Error).message, jobs);
+        throw err;
+      }
+      return jobs;
+
+      async function search(q: JsearchQuery): Promise<NormalizedJob[]> {
         const left = await getSetting(db, REMAINING_KEY);
         const resetAt = Number(await getSetting(db, RESET_KEY));
         const remaining = Number(left);
@@ -84,7 +94,7 @@ export function createJsearch(
         let res: Response;
         try {
           res = await fetchFn(`https://${HOST}/search-v2?${params}`, {
-            headers: { "x-rapidapi-key": apiKey, "x-rapidapi-host": HOST },
+            headers: { "x-rapidapi-key": key, "x-rapidapi-host": HOST },
             signal: AbortSignal.timeout(TIMEOUT_MS),
           });
         } catch (err) {
@@ -95,10 +105,14 @@ export function createJsearch(
         const resetIn = Number(res.headers.get("x-ratelimit-requests-reset"));
         if (resetIn > 0) await setSetting(db, RESET_KEY, String(Date.now() + resetIn * 1000));
         if (!res.ok) throw new SourceError("jsearch", res.status, `jsearch "${q.query}": HTTP ${res.status}`);
-        const body = (await res.json()) as { data?: { jobs?: JsearchJob[] } };
-        jobs.push(...(body.data?.jobs ?? []).map(toJob));
+        let body: { data?: { jobs?: JsearchJob[] } };
+        try {
+          body = await res.json();
+        } catch {
+          throw new SourceError("jsearch", res.status, `jsearch "${q.query}": invalid JSON in the response`);
+        }
+        return (body.data?.jobs ?? []).map(toJob);
       }
-      return jobs;
     },
 
     async notes() {

@@ -34,5 +34,13 @@ export function getDb(url: string = process.env.DATABASE_URL ?? DEFAULT_URL): Db
  */
 export async function migrate(db: Db): Promise<void> {
   await db.run(sql`PRAGMA journal_mode = WAL`);
-  await runMigrations(db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
+  const folder = path.join(process.cwd(), "drizzle");
+  try {
+    await runMigrations(db, { migrationsFolder: folder });
+  } catch {
+    // `dev:all` starts the web app and the worker together; if both apply the same migration,
+    // the loser fails ("table already exists"). By now the winner has committed, so a retry is a no-op.
+    await new Promise((r) => setTimeout(r, 250));
+    await runMigrations(db, { migrationsFolder: folder });
+  }
 }

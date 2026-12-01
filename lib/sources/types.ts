@@ -17,6 +17,16 @@ export interface BoardSource {
   notes?(): Promise<string[]>;
 }
 
+/** A source failed partway; `jobs` holds what it fetched before the failure. */
+export class PartialFetchError extends Error {
+  constructor(
+    message: string,
+    readonly jobs: NormalizedJob[],
+  ) {
+    super(message);
+  }
+}
+
 export class SourceError extends Error {
   constructor(
     readonly slug: string,

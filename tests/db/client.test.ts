@@ -1,4 +1,11 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
 import { describe, expect, it } from "vitest";
+import * as schema from "@/lib/db/schema";
+import { migrate } from "@/lib/db/client";
 import { eq } from "drizzle-orm";
 import { jobs } from "@/lib/db/schema";
 import { testDb } from "../helpers/db";
@@ -40,5 +47,14 @@ describe("file databases", () => {
     const busy = await db.transaction((tx) => tx.get<{ timeout: number }>(sql`PRAGMA busy_timeout`));
     expect(mode.journal_mode).toBe("wal");
     expect(Object.values(busy)[0]).toBe(5000);
+  });
+});
+
+describe("migrate", () => {
+  it("succeeds when the web app and the worker migrate the same new file at once", async () => {
+    const file = path.join(mkdtempSync(path.join(tmpdir(), "roleradar-")), "race.db");
+    const open = () => drizzle(createClient({ url: `file:${file}`, timeout: 5000 }), { schema });
+    const results = await Promise.allSettled([migrate(open()), migrate(open())]);
+    expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
   });
 });

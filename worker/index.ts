@@ -7,7 +7,7 @@ import { createRunner } from "@/lib/pipeline/runner";
 import { scorePending } from "@/lib/pipeline/score";
 import { seedCompanies, type SeedCompany } from "@/lib/repo/companies";
 import { pruneEvents, recordHeartbeat } from "@/lib/repo/events";
-import { latestRuns } from "@/lib/repo/runs";
+import { latestRuns, pruneRuns, RUN_RETENTION_DAYS } from "@/lib/repo/runs";
 import { COMPANY_CHECK_MINUTES, isDue } from "@/lib/schedule";
 import { createJsearch } from "@/lib/sources/jsearch";
 import { ashby } from "@/lib/sources/ashby";
@@ -104,6 +104,8 @@ async function main() {
   const prune = async () => {
     const removed = await pruneEvents(db).catch(() => 0);
     if (removed) log(`pruned ${removed} activity entries older than 30 days`);
+    const oldRuns = await pruneRuns(db).catch(() => 0);
+    if (oldRuns) log(`pruned ${oldRuns} source runs older than ${RUN_RETENTION_DAYS} days`);
   };
   await prune();
   schedule("0 3 * * *", () => void prune());

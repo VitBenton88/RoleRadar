@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores } from "@/lib/db/schema";
@@ -26,6 +26,9 @@ export const isUnavailable = (err: unknown) => UNAVAILABLE_RE.test(message(err))
 
 export type ScoreOptions = { limit?: number; now?: number; onError?: (jobId: number, err: unknown) => void };
 
+/** A job whose reply is unusable this many times (blocked, bad JSON) is left unscored for good. */
+export const MAX_SCORE_FAILURES = 3;
+
 // Overlapping cron ticks each call scorePending; only one pass may run at a time.
 let running = false;
 
@@ -38,8 +41,8 @@ const reply = z.object({
 });
 
 /**
- * Score jobs posted in the last FRESH_DAYS that have no score yet, freshest first. Failures (quota, bad JSON) write nothing,
- * so the job is retried on the next cycle.
+ * Score jobs posted in the last FRESH_DAYS that have no score yet, freshest first. A failure writes no score, so the job
+ * is retried next cycle; rate limits and quota retry indefinitely, other failures up to MAX_SCORE_FAILURES times.
  */
 export async function scorePending(
   db: Db,
@@ -73,6 +76,7 @@ async function scoreBatch(
         isNull(scores.jobId),
         ne(jobs.locClass, "reject"),
         notInArray(jobs.status, ["dismissed", "closed"]),
+        lt(jobs.scoreFailures, MAX_SCORE_FAILURES),
         gte(postedOrSeen, freshSince(opts.now ?? Date.now())), // stale postings aren't worth the quota
       ),
     )
@@ -115,6 +119,8 @@ async function scoreBatch(
         result.skipped = "unavailable";
         break;
       }
+      // Something about this job itself (blocked, unparseable reply): count it so it can't use up quota forever.
+      await db.update(jobs).set({ scoreFailures: sql`${jobs.scoreFailures} + 1` }).where(eq(jobs.id, job.id));
     }
   }
   return result;

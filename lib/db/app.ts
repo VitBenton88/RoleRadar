@@ -11,7 +11,10 @@ export async function appDb(): Promise<Db> {
     const db = getDb();
     await migrate(db);
     return db;
-  })();
+  })().catch((err) => {
+    ready = undefined; // let the next request try again instead of failing forever
+    throw err;
+  });
   return ready;
 }
 

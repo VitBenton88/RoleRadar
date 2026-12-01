@@ -39,6 +39,8 @@ export const jobs = sqliteTable("jobs", {
   status: text("status").$type<JobStatus>().notNull().default("new"),
   /** When you marked it applied; cleared if you uncheck it. */
   appliedAt: integer("applied_at"),
+  /** Scoring attempts that failed on this job (not counting rate limits); it stops being retried at 3. */
+  scoreFailures: integer("score_failures").notNull().default(0),
 });
 
 export const scores = sqliteTable("scores", {

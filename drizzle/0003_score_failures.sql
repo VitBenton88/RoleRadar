@@ -1,0 +1,1 @@
+ALTER TABLE `jobs` ADD `score_failures` integer DEFAULT 0 NOT NULL;

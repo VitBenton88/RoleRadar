@@ -67,6 +67,27 @@ describe("scorePending", () => {
     expect(await scorePending(db, good)).toMatchObject({ scored: 2, failed: 0 });
   });
 
+  it("gives up on a job after 3 failed attempts so it stops using quota", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("Broken Frontend")]);
+    const bad = fakeLlm(() => ({ score: "high" })); // never valid
+    for (let i = 0; i < 3; i++) expect(await scorePending(db, bad)).toMatchObject({ failed: 1 });
+    expect(bad.calls).toHaveLength(3);
+
+    expect(await scorePending(db, bad)).toEqual({ scored: 0, skipped: null, failed: 0 });
+    expect(bad.calls).toHaveLength(3);
+  });
+
+  it("rate limits, overloads and daily quota don't count toward giving up", async () => {
+    const db = await dbWithResume();
+    await upsertJobs(db, [job("Busy Frontend")]);
+    const errors = ["429 RESOURCE_EXHAUSTED", "503 UNAVAILABLE", "GenerateRequestsPerDayPerProjectPerModel"];
+    for (const msg of [...errors, ...errors]) await scorePending(db, fakeLlm(() => new Error(msg)));
+
+    const good = fakeLlm(() => ({ score: 70, reasons: [], redFlags: [], salary: null }));
+    expect(await scorePending(db, good)).toMatchObject({ scored: 1 });
+  });
+
   it("stops the batch on a rate-limit error instead of burning through the rest", async () => {
     const db = await dbWithResume();
     await upsertJobs(db, [job("A Frontend"), job("B Frontend"), job("C Frontend")]);

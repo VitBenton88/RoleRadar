@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { and, eq, lt, max } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { runs, type Run } from "@/lib/db/schema";
 
@@ -33,10 +33,26 @@ export async function recordRun(db: Db, result: RunResult, startedAt: number, fi
   });
 }
 
-/** Most recent run per source. */
+/** Runs older than this are deleted by the worker's nightly prune. */
+export const RUN_RETENTION_DAYS = 30;
+
+/** Most recent run per source, however many runs other sources have logged since. */
 export async function latestRuns(db: Db): Promise<Run[]> {
-  const all = await db.select().from(runs).orderBy(desc(runs.startedAt), desc(runs.id)).limit(500);
-  const seen = new Map<string, Run>();
-  for (const r of all) if (!seen.has(r.source)) seen.set(r.source, r);
-  return [...seen.values()];
+  const latest = db
+    .select({ source: runs.source, at: max(runs.startedAt).as("at") })
+    .from(runs)
+    .groupBy(runs.source)
+    .as("latest");
+  const rows = await db
+    .select({ run: runs })
+    .from(runs)
+    .innerJoin(latest, and(eq(runs.source, latest.source), eq(runs.startedAt, latest.at)));
+  const bySource = new Map<string, Run>();
+  for (const { run } of rows) if ((bySource.get(run.source)?.id ?? -1) < run.id) bySource.set(run.source, run);
+  return [...bySource.values()];
+}
+
+export async function pruneRuns(db: Db, now: number = Date.now()): Promise<number> {
+  const res = await db.delete(runs).where(lt(runs.startedAt, now - RUN_RETENTION_DAYS * 86_400_000));
+  return res.rowsAffected;
 }

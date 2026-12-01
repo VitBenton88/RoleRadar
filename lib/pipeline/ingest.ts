@@ -4,7 +4,7 @@ import { classifyJobLocation, type LocClass } from "@/lib/location";
 import { listCompanies, markCompanyChecked } from "@/lib/repo/companies";
 import { closeMissingJobs, upsertJobs } from "@/lib/repo/jobs";
 import { recordRun, type RunResult } from "@/lib/repo/runs";
-import type { BoardSource, CompanySource, FetchFn } from "@/lib/sources/types";
+import { PartialFetchError, type BoardSource, type CompanySource, type FetchFn } from "@/lib/sources/types";
 import { isRelevantTitle } from "@/lib/titles";
 import { dedupeHash, type NormalizedJob } from "./normalize";
 
@@ -66,7 +66,14 @@ export async function ingestBoardSource(db: Db, src: BoardSource, opts: IngestOp
   const startedAt = opts.now ?? Date.now();
   const result: RunResult = { source: src.name, fetched: 0, kept: 0, inserted: 0, closed: 0, errors: [] };
   try {
-    const jobs = await src.fetchAll(opts.fetchFn);
+    let jobs: NormalizedJob[];
+    try {
+      jobs = await src.fetchAll(opts.fetchFn);
+    } catch (err) {
+      if (!(err instanceof PartialFetchError)) throw err;
+      result.errors.push(err.message);
+      jobs = err.jobs;
+    }
     const kept = filterJobs(jobs);
     result.inserted = (await upsertJobs(db, kept, opts.now)).inserted;
     result.fetched = jobs.length;

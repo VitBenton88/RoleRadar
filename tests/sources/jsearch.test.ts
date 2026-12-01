@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getSetting, setSetting } from "@/lib/repo/settings";
 import { takeQuota } from "@/lib/repo/quota";
 import { createJsearch, JSEARCH_MONTHLY_CAP, JSEARCH_QUERIES } from "@/lib/sources/jsearch";
-import { SourceError } from "@/lib/sources/types";
+import { PartialFetchError, SourceError } from "@/lib/sources/types";
 import { testDb } from "../helpers/db";
 import { fixture } from "../helpers/fetch";
 
@@ -98,6 +98,28 @@ describe("jsearch", () => {
     await setSetting(db, "jsearch:resetAt", String(Date.now() - 1)); // the hour has passed
     await src.fetchAll(f);
     expect(f.calls).toHaveLength(1);
+  });
+
+  it("returns the results it already paid for when a later search fails", async () => {
+    const db = await testDb();
+    const ok = rapid();
+    let n = 0;
+    const f = (async (input: string | URL | Request, init?: RequestInit) =>
+      ++n === 1 ? ok(input, init) : new Response("oops", { status: 500 })) as typeof fetch;
+    const queries = [oneQuery[0], { query: "full stack developer", remote: true }];
+
+    const err = await createJsearch(db, { apiKey: "k", queries }).fetchAll(f).catch((e) => e);
+    expect(err).toBeInstanceOf(PartialFetchError);
+    expect(err.jobs).toHaveLength(3);
+    expect(err.message).toMatch(/full stack developer.*HTTP 500/);
+  });
+
+  it("explains an unreadable response body", async () => {
+    const db = await testDb();
+    const f = (async () => new Response("<html>gateway</html>", { status: 200 })) as unknown as typeof fetch;
+    await expect(createJsearch(db, { apiKey: "k", queries: oneQuery }).fetchAll(f)).rejects.toThrow(
+      /frontend developer.*invalid JSON/,
+    );
   });
 
   it("fails clearly when RAPIDAPI_KEY is missing", async () => {

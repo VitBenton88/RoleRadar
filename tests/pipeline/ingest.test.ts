@@ -5,7 +5,7 @@ import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { listCompanies, seedCompanies, setCompanyStatus } from "@/lib/repo/companies";
 import { listJobs, setJobStatus } from "@/lib/repo/jobs";
 import { greenhouse } from "@/lib/sources/greenhouse";
-import type { BoardSource } from "@/lib/sources/types";
+import { PartialFetchError, type BoardSource } from "@/lib/sources/types";
 import { testDb } from "../helpers/db";
 import { fixture, routeFetch } from "../helpers/fetch";
 
@@ -148,6 +148,17 @@ describe("ingestBoardSource", () => {
     expect(res.errors).toEqual(["HTTP 503"]);
     const [run] = await db.select().from(runs);
     expect(run).toMatchObject({ ok: false, error: "HTTP 503" });
+  });
+
+  it("keeps the jobs a source fetched before it failed partway", async () => {
+    const db = await testDb();
+    const src: BoardSource = {
+      name: "partial",
+      fetchAll: async () => Promise.reject(new PartialFetchError("query 2: HTTP 500", [base])),
+    };
+    const res = await ingestBoardSource(db, src);
+    expect(res).toMatchObject({ fetched: 1, kept: 1, inserted: 1, errors: ["query 2: HTTP 500"] });
+    expect(await listJobs(db, {})).toHaveLength(1);
   });
 });
 
