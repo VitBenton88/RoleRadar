@@ -27,11 +27,11 @@ function fakeLlm(reply: (prompt: string) => unknown): Llm & { calls: string[] } 
   return {
     name: "fake",
     calls,
-    async json<T>(prompt: string) {
+    async json(prompt: string) {
       calls.push(prompt);
       const r = reply(prompt);
       if (r instanceof Error) throw r;
-      return r as T;
+      return r;
     },
   };
 }
@@ -119,9 +119,9 @@ describe("scorePending", () => {
     await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
     const slow = fakeLlm(() => ({ score: 80, reasons: [], redFlags: [], salary: null }));
     const slowJson = slow.json.bind(slow);
-    slow.json = async <T,>(p: string, s: object) => {
+    slow.json = async (p: string, s: object) => {
       await new Promise((r) => setTimeout(r, 5));
-      return slowJson<T>(p, s);
+      return slowJson(p, s);
     };
     const [a, b] = await Promise.all([scorePending(db, slow), scorePending(db, slow)]);
     expect(slow.calls).toHaveLength(2);

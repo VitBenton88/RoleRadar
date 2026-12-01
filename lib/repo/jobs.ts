@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, inArray, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
 import { postedOrSeen } from "@/lib/freshness";
@@ -23,7 +23,6 @@ export function toListItems(jobs: JobRow[]): JobListItem[] {
 
 export type ListJobsOptions = {
   status?: JobStatus | JobStatus[];
-  since?: number;
   minScore?: number;
   locClass?: LocClass;
   q?: string;
@@ -93,7 +92,6 @@ const withScore = {
 export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobRow[]> {
   const where: SQL[] = [];
   if (opts.status) where.push(inArray(jobs.status, ([] as JobStatus[]).concat(opts.status)));
-  if (opts.since !== undefined) where.push(gt(jobs.firstSeenAt, opts.since));
   if (opts.minScore !== undefined) where.push(gte(scores.score, opts.minScore));
   if (opts.postedSince !== undefined) where.push(gte(postedOrSeen, opts.postedSince));
   // Rejected jobs (e.g. the LLM ruled an "unknown" location ineligible) are hidden unless asked for.
@@ -157,9 +155,4 @@ export async function closeMissingJobs(db: Db, companyId: number, onBoard: strin
   return res.rowsAffected;
 }
 
-export const PATCHABLE_STATUSES = ["seen", "dismissed", "queued", "applied"] as const;
-export type PatchableStatus = (typeof PATCHABLE_STATUSES)[number];
 
-export function isPatchableStatus(v: unknown): v is PatchableStatus {
-  return typeof v === "string" && (PATCHABLE_STATUSES as readonly string[]).includes(v);
-}

@@ -21,8 +21,14 @@ export function nextPacificMidnight(now: number): number {
       .formatToParts(new Date(now))
       .map((p) => [p.type, p.value]),
   );
-  const offsetHours = Number(parts.timeZoneName.replace("GMT", "") || 0); // e.g. -8 (PST) or -7 (PDT)
-  return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + 1) - offsetHours * 3_600_000;
+  return Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + 1) - offsetHours(parts.timeZoneName) * 3_600_000;
+}
+
+/** "GMT-8" (PST) / "GMT-7" (PDT) → hours; anything unreadable is treated as PST rather than crashing. */
+export function offsetHours(name: string | undefined): number {
+  const m = name?.match(/^GMT([+-]\d{1,2})?(?::(\d{2}))?$/);
+  if (!m) return -8;
+  return m[1] ? Number(m[1]) : 0;
 }
 
 /**
@@ -38,7 +44,7 @@ export function createFallbackLlm(models: Llm[], clock: () => number = Date.now)
     get name() {
       return lastName;
     },
-    async json<T>(prompt: string, schema: object): Promise<T> {
+    async json(prompt: string, schema: object): Promise<unknown> {
       const now = clock();
       const available = models.filter((m) => (outUntil.get(m.name) ?? 0) <= now);
       if (available.length === 0) {
@@ -47,7 +53,7 @@ export function createFallbackLlm(models: Llm[], clock: () => number = Date.now)
       let lastErr: unknown;
       for (const m of available) {
         try {
-          const out = await m.json<T>(prompt, schema);
+          const out = await m.json(prompt, schema);
           lastName = m.name;
           return out;
         } catch (err) {

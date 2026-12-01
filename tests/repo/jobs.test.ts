@@ -82,7 +82,6 @@ describe("listJobs", () => {
 
     expect((await listJobs(db, {})).map((j) => j.title)).toEqual(["A Frontend", "B Frontend", "C Frontend"]);
     expect((await listJobs(db, { minScore: 70 })).map((j) => j.title)).toEqual(["A Frontend"]);
-    expect((await listJobs(db, { since: 2 })).map((j) => j.title)).toEqual(["C Frontend"]);
     expect((await listJobs(db, { q: "b front" })).map((j) => j.title)).toEqual(["B Frontend"]);
     expect((await listJobs(db, {}))[0].score).toBe(90);
   });
@@ -130,7 +129,7 @@ describe("rejected jobs", () => {
 
 describe("isPatchableStatus", () => {
   it("accepts only seen, dismissed, queued, applied", async () => {
-    const { isPatchableStatus } = await import("@/lib/repo/jobs");
+    const { isPatchableStatus } = await import("@/lib/statuses");
     expect(["seen", "dismissed", "queued", "applied"].every(isPatchableStatus)).toBe(true);
     expect(isPatchableStatus("new")).toBe(false);
     expect(isPatchableStatus(5)).toBe(false);

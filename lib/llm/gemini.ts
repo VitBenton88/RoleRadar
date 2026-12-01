@@ -13,7 +13,7 @@ export function createGemini({ apiKey, model, limit }: { apiKey: string; model: 
   const ai = new GoogleGenAI({ apiKey, httpOptions: GEMINI_HTTP_OPTIONS });
   return {
     name: `gemini:${model}`,
-    async json<T>(prompt: string, schema: object): Promise<T> {
+    async json(prompt: string, schema: object): Promise<unknown> {
       const res = await limit(() =>
         ai.models.generateContent({
           model,
@@ -22,7 +22,7 @@ export function createGemini({ apiKey, model, limit }: { apiKey: string; model: 
         }),
       );
       if (!res.text) throw new Error("Gemini returned an empty response");
-      return JSON.parse(res.text) as T;
+      return JSON.parse(res.text) as unknown;
     },
   };
 }

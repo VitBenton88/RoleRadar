@@ -1,5 +1,6 @@
 import { appDb } from "@/lib/db/app";
-import { isPatchableStatus, setJobStatus } from "@/lib/repo/jobs";
+import { setJobStatus } from "@/lib/repo/jobs";
+import { isPatchableStatus } from "@/lib/statuses";
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/jobs/[id]">) {
   const id = Number((await ctx.params).id);

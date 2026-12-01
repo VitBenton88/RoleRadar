@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Llm } from "@/lib/llm";
-import { createFallbackLlm, isDailyQuota, nextPacificMidnight } from "@/lib/llm/fallback";
+import { createFallbackLlm, isDailyQuota, nextPacificMidnight, offsetHours } from "@/lib/llm/fallback";
 
 const DAILY = '{"error":{"code":429,"message":"You exceeded your current quota","details":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}}';
 const OVERLOADED = '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}';
@@ -11,11 +11,11 @@ function model(name: string, behave: () => unknown) {
   const llm: Llm & { calls: string[] } = {
     name,
     calls,
-    async json<T>(prompt: string) {
+    async json(prompt: string) {
       calls.push(prompt);
       const r = behave();
       if (r instanceof Error) throw r;
-      return r as T;
+      return r;
     },
   };
   return llm;
@@ -86,6 +86,16 @@ describe("createFallbackLlm", () => {
     const llm = createFallbackLlm([model("gemini:a", () => new Error("Unexpected token < in JSON")), b]);
     await expect(llm.json("p", {})).rejects.toThrow(/Unexpected token/);
     expect(b.calls).toHaveLength(0);
+  });
+});
+
+describe("offsetHours", () => {
+  it("reads Intl's short offset and falls back to Pacific standard time when it's missing", () => {
+    expect(offsetHours("GMT-8")).toBe(-8);
+    expect(offsetHours("GMT-7")).toBe(-7);
+    expect(offsetHours("GMT")).toBe(0);
+    expect(offsetHours(undefined)).toBe(-8);
+    expect(offsetHours("PST")).toBe(-8);
   });
 });
 

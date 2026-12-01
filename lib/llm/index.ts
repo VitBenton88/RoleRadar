@@ -5,8 +5,11 @@ import { createRateLimiter } from "./rateLimit";
 
 export interface Llm {
   name: string;
-  /** Ask for JSON matching `schema` (a JSON Schema object). Throws on transport or parse errors. */
-  json<T>(prompt: string, schema: object): Promise<T>;
+  /**
+   * Ask for JSON matching `schema` (a JSON Schema object). Throws on transport or parse errors.
+   * The reply is unchecked: validate it (e.g. with zod) before use.
+   */
+  json(prompt: string, schema: object): Promise<unknown>;
 }
 
 type Env = Record<string, string | undefined>;

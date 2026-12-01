@@ -7,12 +7,11 @@ import { LocChip } from "@/components/loc-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { Button } from "@/components/ui/button";
 import type { JobListItem } from "@/lib/repo/jobs";
+import type { PatchableStatus } from "@/lib/statuses";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type Status = "seen" | "dismissed" | "queued" | "applied";
-
-async function patchStatus(id: number, status: Status): Promise<boolean> {
+async function patchStatus(id: number, status: PatchableStatus): Promise<boolean> {
   try {
     const res = await fetch(`/api/jobs/${id}`, {
       method: "PATCH",
@@ -48,7 +47,7 @@ export function JobList({
   const rows = useRef<(HTMLLIElement | null)[]>([]);
 
   /** Apply a status change optimistically; undo it if the server didn't save it. */
-  async function change(job: JobListItem, status: Status) {
+  async function change(job: JobListItem, status: PatchableStatus) {
     const leaves = status === "dismissed" || (queueActions && status !== "queued");
     const before = jobs;
     setError(null);
@@ -143,7 +142,7 @@ export function JobList({
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="font-medium text-foreground/80">{job.company}</span>
               <LocChip locClass={job.locClass} title={job.locationText} />
-              <span title={job.postedAt ? `Posted ${new Date(job.postedAt).toLocaleString()}` : undefined}>
+              <span title={job.postedAt ? `Posted ${formatDateTime(job.postedAt)}` : undefined}>
                 {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
               </span>
               <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
@@ -186,6 +185,10 @@ export function JobList({
 }
 
 /** "Nov 30", or empty for older applied jobs recorded before dates were kept. */
+/** Fixed locale so the server render and the browser agree (no hydration mismatch). */
+const formatDateTime = (t: number) =>
+  new Date(t).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+
 export function formatDay(t: number | null): string {
   return t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
 }

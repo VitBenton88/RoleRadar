@@ -1,10 +1,10 @@
-import type { JobStatus, LocClass } from "@/lib/db/schema";
+import type { LocClass } from "@/lib/db/schema";
 import type { ListJobsOptions } from "@/lib/repo/jobs";
+import { isJobStatus, type JobStatus } from "@/lib/statuses";
 
 type Params = Record<string, string | string[] | undefined>;
 
 const LOCS: LocClass[] = ["remote_us", "south_florida", "unknown"];
-const STATUSES: JobStatus[] = ["new", "seen", "queued", "applied", "dismissed", "closed"];
 const ACTIVE: JobStatus[] = ["new", "seen", "queued"];
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim();
@@ -19,7 +19,7 @@ export function parseJobFilters(params: Params): ListJobsOptions {
   const min = Number(first(params.minScore));
   if (first(params.minScore) && Number.isFinite(min)) out.minScore = min;
   const status = first(params.status);
-  if (status !== "all") out.status = status && STATUSES.includes(status as JobStatus) ? [status as JobStatus] : ACTIVE;
+  if (status !== "all") out.status = isJobStatus(status) ? [status] : ACTIVE;
   out.sort = first(params.sort) === "score" ? "score" : "newest";
   return out;
 }
