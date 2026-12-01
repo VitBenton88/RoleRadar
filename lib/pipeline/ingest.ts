@@ -12,11 +12,23 @@ export type { RunResult };
 
 export type IngestOptions = { concurrency?: number; fetchFn?: FetchFn; now?: number };
 
+/** Only web links: a feed could hand us javascript: or data: URLs for the Apply button. */
+export function isWebUrl(u: string): boolean {
+  try {
+    const { protocol } = new URL(u);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: LocClass })[] {
   return jobs.flatMap((j) => {
-    if (!isRelevantTitle(j.title)) return [];
+    if (!isRelevantTitle(j.title) || !isWebUrl(j.applyUrl)) return [];
     const locClass = classifyJobLocation(j.locationText, j.remote, j.title);
-    return locClass === "reject" ? [] : [{ ...j, locClass }];
+    if (locClass === "reject") return [];
+    const altApplyUrls = j.altApplyUrls?.filter(isWebUrl);
+    return [{ ...j, locClass, ...(altApplyUrls && { altApplyUrls }) }];
   });
 }
 

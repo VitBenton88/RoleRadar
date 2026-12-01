@@ -115,7 +115,7 @@ The worker doesn't reload code changes, so restart it after pulling updates. Mig
 ## Where your data lives
 
 - **Database and resume:** `~/Library/Application Support/RoleRadar/` on macOS, `data/` elsewhere. On a Mac they're kept out of the repo because Desktop and Documents are often synced by iCloud, and iCloud syncing a database while it's open can corrupt it.
-- **Backups:** every night at 3:30am (and when the worker starts, if today's is missing), a checked snapshot goes to `~/Documents/RoleRadar Backups/` as `roleradar-YYYY-MM-DD.db`, with a copy of your resume. The last 7 are kept. To restore one, stop the app and copy it over `roleradar.db`, deleting the `-wal` and `-shm` files next to it.
+- **Backups:** every night at 3:30am (and when the worker starts, if today's is missing), a checked snapshot goes to `~/Documents/RoleRadar Backups/` as `roleradar-YYYY-MM-DD.db`, with a dated copy of your resume (`resume-YYYY-MM-DD.pdf`). The last 7 of each are kept, readable only by your user account. To restore one, stop the app and copy it over `roleradar.db`, deleting the `-wal` and `-shm` files next to it.
 - **Upkeep:** at 3am the worker prunes old activity and runs, then compacts the database's write-ahead log.
 
 ## Limits and notes
@@ -125,6 +125,7 @@ The worker doesn't reload code changes, so restart it after pulling updates. Mig
   - Gemini's daily caps are small, so scoring can pause until midnight Pacific.
   - JSearch allows about 200 requests a month. RoleRadar uses about 155 and stops at 190.
 - **Privacy:** scoring sends your resume text and job descriptions to Google. On the free tier, Google may use that data to improve its products. The database, resume and `.env.local` are never committed.
+- **Security:** the app only answers to `127.0.0.1`/`localhost` (blocking DNS-rebinding tricks), refuses changes sent from other websites, can't be framed by another page, and only keeps `http(s)` apply links. Job text is fenced off in the scoring prompt so a posting can't instruct the model.
 - **LinkedIn and Indeed are never scraped.** They're reached only through JSearch.
 - **Applying is manual for now.** Prefilled applications and auto-apply are designed but not built.
 

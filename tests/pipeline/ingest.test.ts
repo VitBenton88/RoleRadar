@@ -36,6 +36,16 @@ describe("filterJobs", () => {
   });
 });
 
+describe("filterJobs apply links", () => {
+  it("drops jobs whose apply link isn't http(s) and strips such alternate links", () => {
+    const out = filterJobs([
+      { ...base, applyUrl: "javascript:alert(1)" },
+      { ...base, title: "UI Engineer", applyUrl: "https://ok", altApplyUrls: ["data:text/html,x", "http://alt"] },
+    ]);
+    expect(out.map((j) => [j.title, j.applyUrl, j.altApplyUrls])).toEqual([["UI Engineer", "https://ok", ["http://alt"]]]);
+  });
+});
+
 describe("filterJobs with region-only titles", () => {
   it("rejects remote jobs whose title names a non-US region when the location is just 'Anywhere'", () => {
     const remote = { ...base, locationText: "Anywhere", remote: true };

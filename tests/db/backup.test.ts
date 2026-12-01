@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
@@ -46,7 +46,19 @@ describe("backupDb", () => {
     const file = await backupDb(db, { dir, resumeFile: resume, now: NOV_30 });
     expect(path.basename(file!)).toBe("roleradar-2026-11-30.db");
     expect(await countJobs(file!)).toBe(1);
-    expect(readFileSync(path.join(dir, "resume.pdf"), "utf8")).toBe("%PDF-1.4 test");
+    expect(readFileSync(path.join(dir, "resume-2026-11-30.pdf"), "utf8")).toBe("%PDF-1.4 test");
+  });
+
+  it("makes the backups readable only by you", async () => {
+    const db = await testDb();
+    const dir = path.join(tempDir(), "RoleRadar Backups"); // created by backupDb
+    const resume = path.join(tempDir(), "resume.pdf");
+    writeFileSync(resume, "%PDF-1.4 test");
+    const file = await backupDb(db, { dir, resumeFile: resume, now: NOV_30 });
+    const mode = (p: string) => statSync(p).mode & 0o777;
+    expect(mode(dir)).toBe(0o700);
+    expect(mode(file!)).toBe(0o600);
+    expect(mode(path.join(dir, "resume-2026-11-30.pdf"))).toBe(0o600);
   });
 
   it("skips when today's snapshot already exists", async () => {
@@ -56,15 +68,20 @@ describe("backupDb", () => {
     expect(await backupDb(db, { dir, now: NOV_30 + 60_000 })).toBeNull();
   });
 
-  it(`keeps only the newest ${BACKUPS_KEPT} snapshots`, async () => {
+  it(`keeps only the newest ${BACKUPS_KEPT} snapshots and resume copies`, async () => {
     const db = await testDb();
     const dir = tempDir();
-    for (let d = 0; d < BACKUPS_KEPT + 3; d++) await backupDb(db, { dir, now: NOV_30 + d * DAY });
+    const resume = path.join(tempDir(), "resume.pdf");
+    writeFileSync(resume, "%PDF-1.4 test");
+    for (let d = 0; d < BACKUPS_KEPT + 3; d++) await backupDb(db, { dir, resumeFile: resume, now: NOV_30 + d * DAY });
 
     const files = readdirSync(dir).filter((f) => f.endsWith(".db")).sort();
     expect(files).toHaveLength(BACKUPS_KEPT);
     expect(files[0]).toBe("roleradar-2026-12-03.db");
     expect(files.at(-1)).toBe("roleradar-2026-12-09.db");
+    const resumes = readdirSync(dir).filter((f) => f.endsWith(".pdf")).sort();
+    expect(resumes).toHaveLength(BACKUPS_KEPT);
+    expect(resumes[0]).toBe("resume-2026-12-03.pdf");
   });
 });
 
