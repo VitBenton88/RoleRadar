@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import { JobList, ShortcutHint } from "@/components/job-list";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { appDb, requestNow } from "@/lib/db/app";
-import { parseJobFilters } from "@/lib/filters";
+import Link from "next/link";
+import { MAX_SHOWN, parseJobFilters, showMoreHref, shownCount, SHOW_STEP } from "@/lib/filters";
 import { listJobs, toListItems } from "@/lib/repo/jobs";
+import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Jobs · RoleRadar" };
 
@@ -18,26 +20,34 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
   const filters = parseJobFilters(params);
   const db = await appDb();
   const now = await requestNow();
-  const jobs = await listJobs(db, { ...filters, limit: 300 });
+  const jobs = await listJobs(db, { ...filters, limit: MAX_SHOWN });
+  const show = shownCount(params);
+  const total = jobs.length === MAX_SHOWN ? `${MAX_SHOWN}+` : String(jobs.length);
   const value = (k: string) => (Array.isArray(params[k]) ? params[k]![0] : (params[k] as string | undefined)) ?? "";
 
   return (
     <div className="space-y-4">
-      <form className="flex flex-wrap items-center gap-2" role="search">
-        <Input name="q" defaultValue={value("q")} placeholder="Search title or company" aria-label="Search" className="w-full sm:w-64" />
-        <select name="loc" defaultValue={value("loc")} aria-label="Location" className={selectClass}>
+      <form className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap" role="search">
+        <Input
+          name="q"
+          defaultValue={value("q")}
+          placeholder="Search title or company"
+          aria-label="Search"
+          className="col-span-2 w-full sm:w-64"
+        />
+        <select name="loc" defaultValue={value("loc")} aria-label="Location" className={cn(selectClass, "w-full sm:w-auto")}>
           <option value="">Any location</option>
           <option value="remote_us">Remote US</option>
           <option value="south_florida">South Florida</option>
           <option value="unknown">Unknown</option>
         </select>
-        <select name="minScore" defaultValue={value("minScore")} aria-label="Minimum score" className={selectClass}>
+        <select name="minScore" defaultValue={value("minScore")} aria-label="Minimum score" className={cn(selectClass, "w-full sm:w-auto")}>
           <option value="">Any score</option>
           <option value="85">85+</option>
           <option value="70">70+</option>
           <option value="50">50+</option>
         </select>
-        <select name="status" defaultValue={value("status")} aria-label="Status" className={selectClass}>
+        <select name="status" defaultValue={value("status")} aria-label="Status" className={cn(selectClass, "w-full sm:w-auto")}>
           <option value="">Active</option>
           <option value="queued">Queued</option>
           <option value="applied">Applied</option>
@@ -45,16 +55,23 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
           <option value="closed">Closed</option>
           <option value="all">All</option>
         </select>
-        <select name="sort" defaultValue={value("sort") || "newest"} aria-label="Sort" className={selectClass}>
+        <select name="sort" defaultValue={value("sort") || "newest"} aria-label="Sort" className={cn(selectClass, "w-full sm:w-auto")}>
           <option value="newest">Newest</option>
           <option value="score">Best match</option>
         </select>
         <Button type="submit" variant="outline">
           Filter
         </Button>
-        <span className="ml-auto font-mono text-xs text-muted-foreground">{jobs.length} jobs</span>
+        <span className="text-right font-mono text-xs text-muted-foreground sm:ml-auto">{total} jobs</span>
       </form>
-      <JobList jobs={toListItems(jobs)} now={now} keyboard empty="No jobs match these filters." />
+      <JobList jobs={toListItems(jobs.slice(0, show))} now={now} keyboard empty="No jobs match these filters." />
+      {jobs.length > show && (
+        <div className="flex justify-center">
+          <Link href={showMoreHref(params, show + SHOW_STEP)} scroll={false} className={buttonVariants({ variant: "outline" })}>
+            Show {Math.min(SHOW_STEP, jobs.length - show)} more
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

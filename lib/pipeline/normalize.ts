@@ -115,3 +115,36 @@ export function fixMojibake(s: string): string {
     }
   });
 }
+
+const BULLET_ONLY = /^[•·▪●◦*-](?:\s*[•·▪●◦*])?$/; // "•", "-", or a doubled marker like "• *"
+const BULLET_ITEM = /^[•·▪●◦*-]\s/;
+
+/**
+ * Description text for reading: feeds often put a bullet on its own line with blank lines after it
+ * ("•\n\nBuild UIs."). Join each bullet to its text, keep list items together, and cap blank lines at one.
+ */
+export function tidyDescription(text: string): string {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n").map((l) => l.trim());
+  const joined: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    let line = lines[i];
+    if (BULLET_ONLY.test(line)) {
+      let next = i + 1;
+      while (next < lines.length && !lines[next]) next++;
+      if (next >= lines.length) continue;
+      line = `• ${lines[next]}`;
+      i = next;
+    }
+    joined.push(line);
+  }
+  const out: string[] = [];
+  joined.forEach((line, i) => {
+    if (!line) {
+      const prev = out.findLast((l) => l);
+      const next = joined.slice(i + 1).find((l) => l);
+      if (prev && next && BULLET_ITEM.test(prev) && BULLET_ITEM.test(next)) return; // no gaps inside a list
+    }
+    out.push(line);
+  });
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}

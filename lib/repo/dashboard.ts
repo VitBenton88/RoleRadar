@@ -20,7 +20,7 @@ export type Dashboard = {
   topMatches: JobRow[];
   /** Jobs you queued to apply to, at any age. */
   queued: JobRow[];
-  counts: { new: number; unscored: number; scoredToday: number };
+  counts: { unscored: number; scoredToday: number };
   sourceHealth: SourceHealth[];
   needsResume: boolean;
   worker: { running: boolean; lastSeenAt: number | null; nextCompanyCheckAt: number };
@@ -30,7 +30,7 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
   const visible = and(ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"]));
 
-  const [newJobs, topMatches, queued, profile, runs, [newCount], [unscored], [scoredToday], worker] = await Promise.all([
+  const [newJobs, topMatches, queued, profile, runs, [unscored], [scoredToday], worker] = await Promise.all([
     listJobs(db, { status: "new", postedSince: freshSince(now), sort: "newest", limit: 100 }),
     listJobs(db, {
       minScore: TOP_MATCH_MIN,
@@ -41,7 +41,6 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
     listJobs(db, { status: "queued", limit: 50 }),
     getProfile(db),
     latestRuns(db),
-    db.select({ n: count() }).from(jobs).where(and(visible, eq(jobs.status, "new"))),
     db
       .select({ n: count() })
       .from(jobs)
@@ -55,7 +54,7 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
     newJobs,
     topMatches,
     queued,
-    counts: { new: newCount.n, unscored: unscored.n, scoredToday: scoredToday.n },
+    counts: { unscored: unscored.n, scoredToday: scoredToday.n },
     sourceHealth: runs
       .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))
       .sort((a, b) => a.source.localeCompare(b.source)),

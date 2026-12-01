@@ -23,3 +23,25 @@ export function parseJobFilters(params: Params): ListJobsOptions {
   out.sort = first(params.sort) === "score" ? "score" : "newest";
   return out;
 }
+
+/** The Jobs page shows this many at a time, up to MAX_SHOWN. */
+export const SHOW_STEP = 50;
+export const MAX_SHOWN = 300;
+
+/** How many jobs to show, from ?show= (a multiple of SHOW_STEP). */
+export function shownCount(params: Params): number {
+  const n = Number(first(params.show));
+  if (!Number.isFinite(n) || n < SHOW_STEP) return SHOW_STEP;
+  return Math.min(MAX_SHOWN, Math.floor(n / SHOW_STEP) * SHOW_STEP);
+}
+
+/** Link to the same filtered list showing `show` jobs. */
+export function showMoreHref(params: Params, show: number): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    const value = first(v);
+    if (k !== "show" && value) q.set(k, value);
+  }
+  q.set("show", String(show));
+  return `/jobs?${q}`;
+}

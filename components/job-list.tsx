@@ -149,7 +149,9 @@ export function JobList({
           onFocus={() => keyboard && focus !== i && setFocus(i)}
           className={cn(
             "group flex items-center gap-3 px-3 py-3 transition-colors sm:gap-4 sm:px-4",
-            keyboard && i === focus ? "bg-muted/60" : "hover:bg-muted/30",
+            keyboard && i === focus
+              ? "bg-muted/60 shadow-[inset_2px_0_0_var(--color-emerald-500)]"
+              : "hover:bg-muted/30",
           )}
         >
           {!queueActions && (
@@ -161,16 +163,17 @@ export function JobList({
               href={`/jobs/${job.id}`}
               data-row-link
               className={cn(
-                "block truncate text-sm font-medium hover:underline underline-offset-4",
-                job.status !== "new" && "text-muted-foreground",
-                job.status === "applied" && "line-through decoration-muted-foreground/60",
+                "line-clamp-2 text-[15px] leading-snug text-foreground hover:underline underline-offset-4 sm:block sm:truncate sm:line-clamp-none",
+                job.status === "new" ? "font-semibold" : "font-normal",
+                job.status === "applied" && "text-muted-foreground line-through decoration-muted-foreground/60",
               )}
             >
               {job.title}
             </Link>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span className="font-medium text-foreground/80">{job.company}</span>
-              <LocChip locClass={job.locClass} title={job.locationText} />
+              <span>{job.company}</span>
+              {/* Remote US is the norm; only the exceptions are worth a chip. */}
+              {job.locClass !== "remote_us" && <LocChip locClass={job.locClass} title={job.locationText} />}
               <span title={job.postedAt ? `Posted ${formatDateTime(job.postedAt)}` : undefined}>
                 {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
               </span>
@@ -207,7 +210,7 @@ export function JobList({
             rel="noopener noreferrer"
             onClick={() => job.status === "new" && void change(job, "seen")}
             aria-label={`Open ${job.title} at ${job.company}`}
-            className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="hidden rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
           >
             <ExternalLink className="size-4" />
           </a>
@@ -237,10 +240,11 @@ export function AppliedCheckbox({ checked, label, onToggle }: { checked: boolean
       title={checked ? "Applied (click to undo)" : "Mark as applied (x)"}
       onClick={onToggle}
       className={cn(
-        "flex size-5 shrink-0 items-center justify-center rounded border transition-colors",
+        // The box is 20px; the invisible ::after makes the tap target 40px.
+        "relative flex size-5 shrink-0 items-center justify-center rounded border transition-colors after:absolute after:-inset-2.5 after:content-['']",
         checked
           ? "border-emerald-500 bg-emerald-500 text-white"
-          : "border-border text-transparent hover:border-emerald-500/60 hover:text-emerald-500/60",
+          : "border-muted-foreground/50 text-transparent hover:border-emerald-500 hover:text-emerald-500/60",
       )}
     >
       <Check className="size-3.5" strokeWidth={3} />
@@ -260,7 +264,7 @@ export function ShortcutHint() {
     <p className="hidden items-center gap-3 text-xs text-muted-foreground sm:flex">
       {keys.map(([k, label]) => (
         <span key={k} className="flex items-center gap-1">
-          <kbd className="rounded border border-border bg-muted px-1 font-mono text-[10px]">{k}</kbd>
+          <kbd className="rounded border border-border bg-muted px-1 font-mono text-[11px]">{k}</kbd>
           {label}
         </span>
       ))}

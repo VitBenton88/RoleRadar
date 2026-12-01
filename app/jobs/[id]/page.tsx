@@ -7,6 +7,7 @@ import { ScoreBadge } from "@/components/score-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { appDb, requestNow } from "@/lib/db/app";
 import { timeAgo } from "@/lib/format";
+import { tidyDescription } from "@/lib/pipeline/normalize";
 import { getJob } from "@/lib/repo/jobs";
 import { cn } from "@/lib/utils";
 import { AppliedToggle } from "./applied-toggle";
@@ -25,12 +26,15 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight">{job.title}</h1>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="font-medium text-foreground">{job.company}</span>
             <LocChip locClass={job.locClass} />
-            <span>{job.locationText || "Location not stated"}</span>
-            <span>· {timeAgo(job.postedAt ?? job.firstSeenAt, now)}</span>
-            <span className="font-mono text-xs">· {job.sources.join(" · ")}</span>
+            {[job.locationText || "Location not stated", timeAgo(job.postedAt ?? job.firstSeenAt, now)].map((part) => (
+              <span key={part} className="before:mr-2 before:content-['·']">
+                {part}
+              </span>
+            ))}
+            <span className="font-mono text-xs before:mr-2 before:content-['·']">{job.sources.join(", ")}</span>
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -41,11 +45,14 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
         </div>
       </header>
 
+      {job.score === null ? (
+        <p className="text-sm text-muted-foreground">Not scored yet. The worker scores new jobs after each check.</p>
+      ) : (
       <section aria-labelledby="fit-heading" className="rounded-lg border border-border/60 bg-card p-5 shadow-xs">
         <div className="flex items-center gap-3">
           <ScoreBadge score={job.score} />
           <h2 id="fit-heading" className="font-medium">
-            {job.score === null ? "Not scored yet" : "Fit"}
+            Fit
           </h2>
           {job.salary && <span className="ml-auto font-mono text-sm text-muted-foreground">{job.salary}</span>}
         </div>
@@ -67,13 +74,14 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
           </div>
         )}
       </section>
+      )}
 
       <section aria-labelledby="desc-heading" className="space-y-2">
         <h2 id="desc-heading" className="text-sm font-medium text-muted-foreground">
           Description
         </h2>
-        <p className="max-w-prose text-sm leading-7 whitespace-pre-line">
-          {job.description || "No description in the feed. Open the posting to read it."}
+        <p className="max-w-prose text-[15px] leading-relaxed whitespace-pre-line text-foreground/90">
+          {tidyDescription(job.description) || "No description in the feed. Open the posting to read it."}
         </p>
       </section>
     </article>

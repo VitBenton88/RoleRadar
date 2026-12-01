@@ -1,14 +1,13 @@
 import { cn } from "@/lib/utils";
 
 export function ScoreBadge({ score, className }: { score: number | null; className?: string }) {
+  // Only "apply today" scores get color; amber and emerald otherwise mean queued and applied.
   const tone =
     score === null
       ? "border-border text-muted-foreground"
       : score >= 85
-        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-        : score >= 70
-          ? "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-          : "border-border bg-muted/40 text-muted-foreground";
+        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+        : "border-border bg-muted/40 text-foreground/80";
   return (
     <span
       title={score === null ? "Not scored yet" : `Fit score ${score}/100`}

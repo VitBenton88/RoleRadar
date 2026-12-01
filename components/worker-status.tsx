@@ -3,7 +3,8 @@ import type { Dashboard } from "@/lib/repo/dashboard";
 import { timeAgo, timeUntil } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export function WorkerStatusLine({ d, now }: { d: Dashboard; now: number }) {
+/** One line: is the worker alive, what's it doing, and are the sources healthy. `attention` = sources needing a look. */
+export function WorkerStatusLine({ d, now, attention }: { d: Dashboard; now: number; attention: number }) {
   const { running, lastSeenAt, nextCompanyCheckAt } = d.worker;
   const lastRunAt = d.sourceHealth.reduce<number | null>((m, s) => (m === null || s.lastRunAt > m ? s.lastRunAt : m), null);
 
@@ -24,6 +25,15 @@ export function WorkerStatusLine({ d, now }: { d: Dashboard; now: number }) {
           <span>
             · {d.counts.unscored} {d.counts.unscored === 1 ? "job" : "jobs"} waiting for a score
           </span>
+          <span>· {d.counts.scoredToday} scored today</span>
+          {d.sourceHealth.length > 0 &&
+            (attention > 0 ? (
+              <a href="#sources" className="text-amber-700 underline-offset-4 hover:underline dark:text-amber-400">
+                · {attention} {attention === 1 ? "source needs" : "sources need"} attention
+              </a>
+            ) : (
+              <span>· all {d.sourceHealth.length} sources healthy</span>
+            ))}
         </>
       ) : (
         <span>

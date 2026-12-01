@@ -113,13 +113,13 @@ describe("getDashboard", () => {
     expect((await getDashboard(db, T)).needsResume).toBe(false);
   });
 
-  it("counts new, unscored and scored-today jobs", async () => {
+  it("counts unscored and scored-today jobs", async () => {
     const db = await seeded();
     const oldId = await idOf(db, "Old Frontend");
     const startOfToday = new Date(T + 10).setHours(0, 0, 0, 0);
     await db.insert(scores).values({ jobId: oldId, score: 50, reasons: [], redFlags: [], model: "t", createdAt: startOfToday + 1 });
     const d = await getDashboard(db, T + 10);
-    expect(d.counts).toEqual({ new: 2, unscored: 1, scoredToday: 1 });
+    expect(d.counts).toEqual({ unscored: 1, scoredToday: 1 });
   });
 
   it("only counts fresh jobs as waiting for a score", async () => {

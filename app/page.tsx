@@ -7,6 +7,7 @@ import { WorkerStatusLine } from "@/components/worker-status";
 import { appDb, requestNow } from "@/lib/db/app";
 import { getLlm } from "@/lib/llm";
 import { getDashboard, TOP_MATCH_MAX_AGE_DAYS, TOP_MATCH_MIN } from "@/lib/repo/dashboard";
+import { needsAttention } from "@/lib/schedule";
 import { toListItems } from "@/lib/repo/jobs";
 
 function Notice({ children }: { children: React.ReactNode }) {
@@ -18,24 +19,17 @@ function Notice({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-lg border border-border/60 bg-card px-4 py-3 shadow-xs">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 font-mono text-2xl font-semibold tabular-nums">{value}</p>
-    </div>
-  );
-}
-
 async function DashboardContent() {
   const db = await appDb();
   const now = await requestNow();
   const d = await getDashboard(db, now);
   const needsLlm = getLlm() === null;
+  const keyboardOnTop = d.newJobs.length === 0;
+  const attention = d.sourceHealth.filter((s) => needsAttention(s, now));
 
   return (
     <div className="space-y-10">
-      <WorkerStatusLine d={d} now={now} />
+      <WorkerStatusLine d={d} now={now} attention={attention.length} />
       {(d.needsResume || needsLlm) && (
         <div className="space-y-2">
           {d.needsResume && (
@@ -56,78 +50,84 @@ async function DashboardContent() {
         </div>
       )}
 
-      <section aria-labelledby="new-heading" className="space-y-3">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <h2 id="new-heading" className="text-base font-semibold">
-              New <span className="font-mono text-muted-foreground">({d.newJobs.length})</span>
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Posted in the last {TOP_MATCH_MAX_AGE_DAYS} days and not opened yet. Open, check off, queue or dismiss a job
-              to clear it.
-            </p>
+      {d.newJobs.length > 0 ? (
+        <section aria-labelledby="new-heading" className="space-y-3">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <h2 id="new-heading" className="text-base font-semibold">
+                New <span className="font-mono text-muted-foreground">({d.newJobs.length})</span>
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Posted in the last {TOP_MATCH_MAX_AGE_DAYS} days and not opened yet. Open, check off, queue or dismiss a
+                job to clear it.
+              </p>
+            </div>
+            <ShortcutHint />
           </div>
-          <ShortcutHint />
-        </div>
-        <JobList
-          jobs={toListItems(d.newJobs)}
-          now={now}
-          keyboard
-          empty="You're all caught up. The worker checks company boards every 20 minutes."
-        />
-      </section>
+          <JobList jobs={toListItems(d.newJobs)} now={now} keyboard empty="You're all caught up." />
+        </section>
+      ) : (
+        <EmptyLine title="New" note="You're all caught up. The worker checks company boards every 20 minutes." />
+      )}
 
-      <section aria-labelledby="queued-heading" className="space-y-3">
-        <h2 id="queued-heading" className="text-base font-semibold">
-          Queued to apply <span className="font-mono text-muted-foreground">({d.queued.length})</span>
-        </h2>
-        <JobList
-          jobs={toListItems(d.queued)}
-          now={now}
-          queueActions
-          empty="Nothing queued. Press a on a job to queue it here."
-        />
-      </section>
+      {d.queued.length > 0 && (
+        <section aria-labelledby="queued-heading" className="space-y-3">
+          <h2 id="queued-heading" className="text-base font-semibold">
+            Queued to apply <span className="font-mono text-muted-foreground">({d.queued.length})</span>
+          </h2>
+          <JobList jobs={toListItems(d.queued)} now={now} queueActions empty="Nothing queued." />
+        </section>
+      )}
 
       <section aria-labelledby="top-heading" className="space-y-3">
-        <div>
-          <h2 id="top-heading" className="text-base font-semibold">
-            Top matches
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Scored {TOP_MATCH_MIN}+ and posted in the last {TOP_MATCH_MAX_AGE_DAYS} days
-          </p>
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <h2 id="top-heading" className="text-base font-semibold">
+              Top matches
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Scored {TOP_MATCH_MIN}+ and posted in the last {TOP_MATCH_MAX_AGE_DAYS} days
+            </p>
+          </div>
+          {/* Shortcuts drive one list at a time: New when it has jobs, otherwise this one. */}
+          {keyboardOnTop && d.topMatches.length > 0 && <ShortcutHint />}
         </div>
         <JobList
           jobs={toListItems(d.topMatches)}
           now={now}
+          keyboard={keyboardOnTop}
           empty={`No jobs scored ${TOP_MATCH_MIN}+ in the last ${TOP_MATCH_MAX_AGE_DAYS} days.`}
         />
       </section>
 
-      <section aria-label="Stats" className="grid grid-cols-3 gap-3">
-        <Stat label="New" value={d.counts.new} />
-        <Stat label="Waiting for a score" value={d.counts.unscored} />
-        <Stat label="Scored today" value={d.counts.scoredToday} />
-      </section>
+      {d.queued.length === 0 && <EmptyLine title="Queued to apply" note="Press a on a job to queue it here." />}
 
-      <section aria-labelledby="sources-heading" className="space-y-3">
-        <h2 id="sources-heading" className="text-sm font-medium text-muted-foreground">
-          Sources
-        </h2>
-        <SourceHealthStrip sources={d.sourceHealth} now={now} />
-      </section>
+      {(attention.length > 0 || d.sourceHealth.length === 0) && (
+        <section id="sources" aria-labelledby="sources-heading" className="space-y-3">
+          <h2 id="sources-heading" className="text-sm font-medium text-muted-foreground">
+            Sources needing attention
+          </h2>
+          <SourceHealthStrip sources={attention} now={now} />
+        </section>
+      )}
     </div>
+  );
+}
+
+/** An empty section as one quiet line instead of a big empty box. */
+function EmptyLine({ title, note }: { title: string; note: string }) {
+  return (
+    <p className="text-sm">
+      <span className="font-semibold">{title}</span> <span className="font-mono text-muted-foreground">(0)</span>
+      <span className="text-muted-foreground"> · {note}</span>
+    </p>
   );
 }
 
 export default function DashboardPage() {
   return (
     <div className="space-y-8">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">Frontend and fullstack roles: remote US, or South Florida.</p>
-      </header>
+      <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
       <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
         <DashboardContent />
       </Suspense>

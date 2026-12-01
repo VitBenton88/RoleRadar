@@ -33,3 +33,20 @@ describe("parseJobFilters", () => {
     expect(parseJobFilters({ sort: "random" }).sort).toBe("newest");
   });
 });
+
+describe("showing jobs 50 at a time", () => {
+  it("reads ?show= as a multiple of 50 between 50 and 300", async () => {
+    const { shownCount } = await import("@/lib/filters");
+    expect(shownCount({})).toBe(50);
+    expect(shownCount({ show: "100" })).toBe(100);
+    expect(shownCount({ show: "120" })).toBe(100);
+    expect(shownCount({ show: "5000" })).toBe(300);
+    expect(shownCount({ show: "abc" })).toBe(50);
+  });
+
+  it("builds the Show more link keeping the current filters", async () => {
+    const { showMoreHref } = await import("@/lib/filters");
+    expect(showMoreHref({ q: "react", status: "all", show: "50" }, 100)).toBe("/jobs?q=react&status=all&show=100");
+    expect(showMoreHref({ tag: ["a", "b"] }, 100)).toBe("/jobs?tag=a&show=100");
+  });
+});
