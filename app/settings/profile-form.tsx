@@ -11,6 +11,15 @@ type Status = { kind: "idle" } | { kind: "saving" } | { kind: "saved" } | { kind
 
 const LINK_KEYS = ["linkedin", "github", "portfolio"] as const;
 
+/** The API answers a bad field with zod issues: turn them into "email: Invalid email address". */
+function describeError(body: unknown): string {
+  const issues = (body as { error?: unknown } | null)?.error;
+  if (!Array.isArray(issues) || issues.length === 0) return "Couldn't save. Try again.";
+  return issues
+    .map((i: { path?: unknown[]; message?: string }) => [i.path?.join("."), i.message].filter(Boolean).join(": "))
+    .join(" · ");
+}
+
 export function ProfileForm({ initial }: { initial: Profile | null }) {
   const [status, setStatus] = useState<Status>({ kind: "idle" });
 
@@ -29,12 +38,16 @@ export function ProfileForm({ initial }: { initial: Profile | null }) {
       links: Object.fromEntries(LINK_KEYS.map((k) => [k, str(`link_${k}`)]).filter(([, v]) => v)),
     };
     setStatus({ kind: "saving" });
-    const res = await fetch("/api/profile", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    setStatus(res.ok ? { kind: "saved" } : { kind: "error", message: "Check the highlighted values and try again." });
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      setStatus(res.ok ? { kind: "saved" } : { kind: "error", message: describeError(await res.json().catch(() => null)) });
+    } catch {
+      setStatus({ kind: "error", message: "Couldn't reach the app. Is it still running?" });
+    }
   }
 
   const p = initial;
@@ -45,7 +58,11 @@ export function ProfileForm({ initial }: { initial: Profile | null }) {
         <CardDescription>Contact details and work preferences.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={onSubmit} className="grid gap-5 sm:grid-cols-2">
+        <form
+          onSubmit={onSubmit}
+          onChange={() => status.kind === "saved" && setStatus({ kind: "idle" })}
+          className="grid gap-5 sm:grid-cols-2"
+        >
           <Field name="fullName" label="Full name" defaultValue={p?.fullName} autoComplete="name" />
           <Field name="email" label="Email" type="email" defaultValue={p?.email} autoComplete="email" />
           <Field name="phone" label="Phone" type="tel" defaultValue={p?.phone} autoComplete="tel" />

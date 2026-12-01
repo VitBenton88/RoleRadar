@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
 import { LocChip } from "@/components/loc-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { Button } from "@/components/ui/button";
 import type { JobListItem } from "@/lib/repo/jobs";
+import { applyLocal, mergeFromServer, restoreJob } from "@/lib/job-list-state";
 import type { PatchableStatus } from "@/lib/statuses";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -27,6 +29,9 @@ async function patchStatus(id: number, status: PatchableStatus): Promise<boolean
 const isTyping = (el: EventTarget | null) =>
   el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
+/** The title link of a row: where keyboard focus goes when j/k moves, so screen readers announce the job. */
+const rowLink = (row: HTMLLIElement | null | undefined) => row?.querySelector<HTMLAnchorElement>("a[data-row-link]");
+
 export function JobList({
   jobs: initial,
   now,
@@ -41,25 +46,42 @@ export function JobList({
   queueActions?: boolean;
   empty: string;
 }) {
+  const router = useRouter();
   const [jobs, setJobs] = useState(initial);
+  const [server, setServer] = useState(initial);
   const [focus, setFocus] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const rows = useRef<(HTMLLIElement | null)[]>([]);
+  /** Jobs changed during this visit: they stay in the list even if fresh server data no longer includes them. */
+  const touched = useRef(new Set<number>());
+  /** One save per job at a time, so quick double toggles can't land out of order. */
+  const saving = useRef(new Set<number>());
 
-  /** Apply a status change optimistically; undo it if the server didn't save it. */
+  // Fresh server data (after router.refresh or navigation) replaces the list, keeping rows you acted on.
+  if (initial !== server) {
+    setServer(initial);
+    setJobs((local) => mergeFromServer(local, initial, touched.current));
+  }
+
+  /** Apply a status change optimistically; undo just this job if the server didn't save it. */
   async function change(job: JobListItem, status: PatchableStatus) {
+    if (saving.current.has(job.id)) return;
+    saving.current.add(job.id);
     const leaves = status === "dismissed" || (queueActions && status !== "queued");
-    const before = jobs;
+    const index = jobs.findIndex((j) => j.id === job.id);
     setError(null);
-    const appliedAt = status === "applied" ? (job.appliedAt ?? Date.now()) : null;
-    setJobs((js) =>
-      leaves ? js.filter((j) => j.id !== job.id) : js.map((j) => (j.id === job.id ? { ...j, status, appliedAt } : j)),
-    );
+    touched.current.add(job.id);
+    setJobs((js) => applyLocal(js, job.id, status, { leaves, now: Date.now() }));
     if (leaves) setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
-    if (!(await patchStatus(job.id, status))) {
-      setJobs(before);
+    const ok = await patchStatus(job.id, status);
+    saving.current.delete(job.id);
+    if (!ok) {
+      setJobs((js) => restoreJob(js, job, index));
       setError(`Couldn't save "${job.title}" as ${status}. Try again.`);
+      return;
     }
+    // Other lists and counts on the page (and pages you go back to) pick up the change.
+    startTransition(() => router.refresh());
   }
 
   function open(job: JobListItem, status: "seen" | "queued") {
@@ -79,13 +101,16 @@ export function JobList({
   useEffect(() => {
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      // Holding a key would otherwise dismiss job after job, or open tab after tab.
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
       const job = jobs[focus];
       const move = (to: number) => {
         e.preventDefault();
         const next = Math.max(0, Math.min(jobs.length - 1, to));
         setFocus(next);
-        rows.current[next]?.scrollIntoView({ block: "nearest" });
+        const row = rows.current[next];
+        rowLink(row)?.focus({ preventScroll: true });
+        row?.scrollIntoView({ block: "nearest" });
       };
       if (e.key === "j") move(focus + 1);
       else if (e.key === "k") move(focus - 1);
@@ -118,7 +143,10 @@ export function JobList({
           }}
           data-job-id={job.id}
           aria-current={keyboard && i === focus ? "true" : undefined}
-          onMouseEnter={() => keyboard && setFocus(i)}
+          // mousemove, not mouseenter: a row scrolled under a resting pointer by j/k mustn't steal the highlight.
+          onMouseMove={() => keyboard && focus !== i && setFocus(i)}
+          // Tabbing into a row (its checkbox, link or buttons) makes it the row the shortcuts act on.
+          onFocus={() => keyboard && focus !== i && setFocus(i)}
           className={cn(
             "group flex items-center gap-3 px-3 py-3 transition-colors sm:gap-4 sm:px-4",
             keyboard && i === focus ? "bg-muted/60" : "hover:bg-muted/30",
@@ -131,6 +159,7 @@ export function JobList({
           <div className="min-w-0 flex-1">
             <Link
               href={`/jobs/${job.id}`}
+              data-row-link
               className={cn(
                 "block truncate text-sm font-medium hover:underline underline-offset-4",
                 job.status !== "new" && "text-muted-foreground",
@@ -154,7 +183,12 @@ export function JobList({
           </div>
           {queueActions && (
             <div className="flex shrink-0 items-center gap-1">
-              <Button size="sm" variant="outline" onClick={() => void change(job, "applied")}>
+              <Button
+                size="sm"
+                variant="outline"
+                aria-label={`Mark ${job.title} as applied`}
+                onClick={() => void change(job, "applied")}
+              >
                 Mark applied
               </Button>
               <Button
@@ -184,11 +218,11 @@ export function JobList({
   );
 }
 
-/** "Nov 30", or empty for older applied jobs recorded before dates were kept. */
 /** Fixed locale so the server render and the browser agree (no hydration mismatch). */
 const formatDateTime = (t: number) =>
   new Date(t).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 
+/** "Nov 30", or empty for older applied jobs recorded before dates were kept. */
 export function formatDay(t: number | null): string {
   return t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
 }

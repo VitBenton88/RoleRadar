@@ -14,16 +14,22 @@ export function ResumeUpload({ initialChars, initialPreview }: { initialChars: n
   const input = useRef<HTMLInputElement>(null);
 
   async function upload(file: File) {
+    if (busy) return; // one upload at a time
     setBusy(true);
     setError(null);
     const body = new FormData();
     body.set("file", file);
-    const res = await fetch("/api/resume", { method: "POST", body });
-    const data = await res.json().catch(() => ({ error: "Upload failed" }));
-    setBusy(false);
-    if (!res.ok) return setError(data.error ?? "Upload failed");
-    setChars(data.chars);
-    setPreview(data.preview);
+    try {
+      const res = await fetch("/api/resume", { method: "POST", body });
+      const data: { error?: string; chars?: number; preview?: string } = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.chars !== "number") return setError(data.error ?? "Upload failed. Try again.");
+      setChars(data.chars);
+      setPreview(data.preview ?? "");
+    } catch {
+      setError("Couldn't reach the app. Is it still running?");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -35,7 +41,8 @@ export function ResumeUpload({ initialChars, initialPreview }: { initialChars: n
       <CardContent className="space-y-4">
         <button
           type="button"
-          onClick={() => input.current?.click()}
+          aria-disabled={busy}
+          onClick={() => !busy && input.current?.click()}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -53,7 +60,7 @@ export function ResumeUpload({ initialChars, initialPreview }: { initialChars: n
           )}
         >
           <Upload className="size-5" aria-hidden />
-          {busy ? "Extracting text…" : "Drop a PDF or click to choose"}
+          <span aria-live="polite">{busy ? "Extracting text…" : "Drop a PDF or click to choose"}</span>
         </button>
         <input
           ref={input}
@@ -67,7 +74,11 @@ export function ResumeUpload({ initialChars, initialPreview }: { initialChars: n
             e.target.value = "";
           }}
         />
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
         {chars > 0 ? (
           <div className="space-y-2">
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
