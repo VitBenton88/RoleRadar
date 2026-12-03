@@ -64,12 +64,12 @@ export function LiveUpdates() {
         <button
           type="button"
           onClick={show}
-          className="pointer-events-auto flex items-center gap-2 rounded-full border border-emerald-500/40 bg-card px-4 py-2 text-sm shadow-lg transition-colors hover:bg-muted"
+          className="pointer-events-auto flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-sm text-background shadow-xl ring-1 ring-black/10 transition-opacity hover:opacity-90"
         >
           <span aria-hidden className="size-1.5 rounded-full bg-emerald-500" />
           <span className="font-medium">{newJobsLabel(pending)}</span>
-          <span className="text-muted-foreground">·</span>
-          <span className="text-emerald-600 underline-offset-4 dark:text-emerald-400">Show</span>
+          <span className="text-background/50">·</span>
+          <span className="font-semibold text-emerald-400 underline-offset-4 dark:text-emerald-700">Show</span>
         </button>
       )}
     </div>

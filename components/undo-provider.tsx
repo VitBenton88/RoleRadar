@@ -152,17 +152,17 @@ export function UndoToast() {
           onMouseLeave={() => setPaused(false)}
           onFocus={() => setPaused(true)}
           onBlur={() => setPaused(false)}
-          className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full border border-border bg-card py-2 pr-2 pl-4 text-sm shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
+          className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-4 text-sm text-background shadow-xl ring-1 ring-black/10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
         >
           <span className="max-w-[28ch] truncate sm:max-w-[48ch]">{toast.text}</span>
           {toast.undoable ? (
             <button
               type="button"
               onClick={() => void undo()}
-              className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-medium text-emerald-600 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:text-emerald-400"
+              className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-semibold text-emerald-400 hover:bg-background/15 focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:outline-none dark:text-emerald-700 dark:focus-visible:ring-emerald-700"
             >
               Undo
-              <kbd className="hidden rounded border border-border bg-muted px-1 font-mono text-[11px] text-muted-foreground sm:inline">
+              <kbd className="hidden rounded border border-background/25 bg-background/10 px-1 font-mono text-[11px] text-background/70 sm:inline">
                 {undoKeyLabel(mac)}
               </kbd>
             </button>
