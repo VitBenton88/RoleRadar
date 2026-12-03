@@ -1,6 +1,6 @@
 # RoleRadar
 
-A local, single-user job radar. A background worker watches company job boards and aggregators for **frontend and fullstack roles** that are either **remote in the US** or **hybrid/onsite in South Florida** (Miami-Dade, Broward, Palm Beach). It scores each new posting against your resume with Gemini, and a dashboard shows you what's new and worth applying to.
+A local, single-user job radar. A background worker watches company job boards, aggregators and USAJOBS (federal) for **frontend and fullstack roles** that are either **remote in the US** or **hybrid/onsite in South Florida** (Miami-Dade, Broward, Palm Beach). It scores each new posting against your resume with Gemini, and a dashboard shows you what's new and worth applying to.
 
 It runs entirely on your machine. There's no hosted service and no account, and the data stays in a local SQLite file.
 
@@ -30,7 +30,6 @@ It runs entirely on your machine. There's no hosted service and no account, and 
 **Filtering and scoring:**
 
 - **Titles** must look frontend, fullstack, UI, React, Vue or web, and not manager, staff, intern, mobile or QA. USAJOBS postings may also be "IT Specialist (APPSW)", the federal title for software developers (not supervisory).
-- **Government jobs** get a *Gov* chip: anything from USAJOBS, or applied for on a .gov/.mil site, GovernmentJobs.com or Florida's People First.
 - **Locations** are classified as Remote US, South Florida, Unknown (the AI decides) or rejected.
 - **Scoring** only covers postings from the last 14 days, freshest first.
 - **Companies are discovered automatically.** When a JSearch result links to a company's own Greenhouse, Lever, Ashby or Workable board, that company is added to the watchlist.
@@ -86,6 +85,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
   - **Top matches**: scored 85+ shown in green, 75+ listed, posted in the last 14 days.
   - A checkbox on every job to mark it applied. It stays in the list, checked off, until you reload the page.
   - A **Fresh match** chip marks jobs scored 85+ and posted in the last 24 hours. Fresh matches in South Florida also get a violet edge and stand out as top priority.
+  - A **Gov** chip marks government jobs: anything from USAJOBS, or with an apply link on a .gov/.mil site, GovernmentJobs.com or Florida's People First.
   - Empty sections shrink to one line, and sources only show up when one has failed or fallen behind.
 - **Live updates**: pages update on their own when the worker finds or scores jobs, with no reload. New jobs wait behind a "N new jobs · Show" bar, so the list doesn't shift while you're reading it.
 - **Undo**: every dismiss, queue, applied or closed change shows a toast with Undo, and Cmd+Z (Ctrl+Z on Windows and Linux) undoes the last 10. Opening a job, which marks it seen, isn't undoable.
@@ -138,7 +138,7 @@ The worker doesn't reload code changes, so restart it after pulling updates. Mig
 - **Free-tier quotas:**
   - Gemini's daily caps are small, so scoring can pause until midnight Pacific.
   - JSearch allows about 200 requests a month. RoleRadar uses about 155 and stops at 190.
-- **Privacy:** scoring sends your resume text and job descriptions to Google. On the free tier, Google may use that data to improve its products. The database, resume and `.env.local` are never committed.
+- **Privacy:** scoring sends your resume text and job descriptions to Google. On the free tier, Google may use that data to improve its products. USAJOBS receives your registered email with each request, because its API requires it. The database, resume and `.env.local` are never committed.
 - **Security:** the app only answers to `127.0.0.1`/`localhost` (blocking DNS-rebinding tricks), refuses changes sent from other websites, can't be framed by another page, and only keeps `http(s)` apply links. Job text is fenced off in the scoring prompt so a posting can't instruct the model.
 - **LinkedIn and Indeed are never scraped.** They're reached only through JSearch.
 - **Applying is manual for now.** Prefilled applications and auto-apply are designed but not built.
