@@ -7,6 +7,7 @@ import { workerStatus } from "./events";
 import { listJobs, type JobRow } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
+import { GOV_SOURCE, isGovJobsEnabled } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
 
@@ -28,7 +29,7 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
   const visible = and(ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"]));
 
-  const [newJobs, topMatches, queued, profile, runs, [unscored], [scoredToday], worker] = await Promise.all([
+  const [newJobs, topMatches, queued, profile, runs, [unscored], [scoredToday], worker, govJobs] = await Promise.all([
     listJobs(db, { status: "new", postedSince: freshSince(now), limit: 100 }),
     listJobs(db, {
       minScore: TOP_MATCH_MIN,
@@ -46,6 +47,7 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
       .where(and(visible, isNull(scores.jobId), gte(postedOrSeen, freshSince(now)))),
     db.select({ n: count() }).from(scores).where(gte(scores.createdAt, startOfToday)),
     workerStatus(db, now),
+    isGovJobsEnabled(db),
   ]);
 
   return {
@@ -54,6 +56,8 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
     queued,
     counts: { unscored: unscored.n, scoredToday: scoredToday.n },
     sourceHealth: runs
+      // A source that's turned off has a stale last run; don't flag it.
+      .filter((r) => govJobs || r.source !== GOV_SOURCE)
       .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))
       .sort((a, b) => a.source.localeCompare(b.source)),
     needsResume: !profile?.resumeText,

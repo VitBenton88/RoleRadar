@@ -25,7 +25,7 @@ It runs entirely on your machine. There's no hosted service and no account, and 
 | Remotive, RemoteOK | Remote software-dev feeds | Hourly |
 | Hacker News "Who is hiring?" | Current month's thread | Daily, 9am |
 | JSearch (Google for Jobs via RapidAPI) | LinkedIn, Indeed, ZipRecruiter, Glassdoor and more, from 5 searches | Daily, 8am |
-| USAJOBS (official API) | Federal IT jobs (series 2210): remote, and within 75 miles of Miami | Daily, 7am |
+| USAJOBS (official API) | Federal IT jobs (series 2210): remote, and within 75 miles of Miami. Off until you turn on Government jobs in Settings | Daily, 7am |
 
 **Filtering and scoring:**
 
@@ -59,7 +59,7 @@ To fill the list straight away, run a source once: `npm run worker -- --once rem
 | `RAPIDAPI_KEY` | [JSearch on RapidAPI](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch): subscribe to the free Basic plan | LinkedIn/Indeed results |
 | `USAJOBS_API_KEY`, `USAJOBS_EMAIL` | [USAJOBS API request](https://developer.usajobs.gov/APIRequest/Index). The email is the one you registered with; USAJOBS requires it as the User-Agent | Federal jobs |
 
-Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI_KEY`, JSearch is skipped. Without the USAJOBS pair, USAJOBS is skipped.
+Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI_KEY`, JSearch is skipped. Government jobs are off by default: turn them on in **Settings → Job sources**, then add the USAJOBS pair. While they're off, USAJOBS never runs and nothing about it is logged.
 
 ### Optional settings (`.env.local`)
 
