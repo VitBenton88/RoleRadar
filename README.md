@@ -32,7 +32,7 @@ It runs entirely on your machine. There's no hosted service and no account, and 
 - **Locations** are classified as Remote US, South Florida, Unknown (the AI decides) or rejected.
 - **Scoring** only covers postings from the last 14 days, freshest first.
 - **Companies are discovered automatically.** When a JSearch result links to a company's own Greenhouse, Lever, Ashby or Workable board, that company is added to the watchlist.
-- **Closed jobs are retired.** A job that disappears from its company's board is marked closed.
+- **Closed jobs are retired.** A job that disappears from its company's board is marked closed, and it reopens only if that board lists it again. Aggregators often keep listing filled jobs, so you can also mark a dead posting closed yourself. A job you closed stays closed, whatever the feeds say.
 
 **AI scoring** uses Gemini's free tier through a fallback chain (`gemini-3.8-flash` → … → `gemini-3.1-flash-lite`). Free quotas are per model, so when one model is overloaded or out of today's quota, the next one is tried. A model that has used its daily quota is skipped until midnight Pacific.
 
@@ -46,7 +46,9 @@ cp .env.example .env.local   # then fill in the keys below
 npm run dev:all              # web app + worker together
 ```
 
-Open http://127.0.0.1:3000, go to **Settings**, fill in your profile and upload your resume PDF. Scoring starts after the next worker run.
+Open http://127.0.0.1:3000, go to **Settings**, fill in your profile and upload your resume PDF. Jobs appear as each source's schedule comes round (company boards within 20 minutes), and scoring follows each run.
+
+To fill the list straight away, run a source once: `npm run worker -- --once remotive`. `--once all` works too, but it also runs JSearch, which spends 5 of its 200 free monthly requests.
 
 ### API keys (both free)
 
@@ -72,14 +74,20 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 
 ## Using it
 
+**Job statuses:** every job is **new** until you open it, then **seen**. From there you can **queue** it to apply later, mark it **applied**, **dismiss** it (not interested) or mark it **closed** (the posting is gone). The worker also closes jobs that leave their company's board.
+
 - **Dashboard**:
   - The worker status line: last check, next check, jobs waiting for a score, scored today, and source health.
-  - **New**: jobs from the last 14 days you haven't opened yet, best match first. A job leaves the list when you open, check off, queue or dismiss it, so refreshing doesn't clear it.
-  - **Queued to apply**, with Mark applied and Remove buttons.
+  - **New**: jobs from the last 14 days you haven't opened yet, best match first. A job leaves the list when you open, check off, queue, dismiss or close it, so refreshing doesn't clear it.
+  - **Queued to apply**, with Mark applied, Remove and Closed buttons.
   - **Top matches**: scored 85+ shown in green, 75+ listed, posted in the last 14 days.
   - A checkbox on every job to mark it applied. It stays in the list, checked off, until you reload the page.
+  - A **Fresh match** chip marks jobs scored 85+ and posted in the last 24 hours. Fresh matches in South Florida also get a violet edge and stand out as top priority.
   - Empty sections shrink to one line, and sources only show up when one has failed or fallen behind.
-- **Jobs**: everything that passed the filters, best match first, with search, location, score and status filters. Shows 50 at a time. Applied jobs are hidden here by default.
+- **Live updates**: pages update on their own when the worker finds or scores jobs, with no reload. New jobs wait behind a "N new jobs · Show" bar, so the list doesn't shift while you're reading it.
+- **Undo**: every dismiss, queue, applied or closed change shows a toast with Undo, and Cmd+Z (Ctrl+Z on Windows and Linux) undoes the last 10. Opening a job, which marks it seen, isn't undoable.
+- **Jobs**: everything that passed the filters, best match first, with search, location, score and status filters. Shows 50 at a time, up to 300. By default it shows active jobs (new, seen and queued); choose a status to see applied, dismissed or closed ones.
+- **Job page**: the full description and score reasons, with an Applied checkbox and a **Posting closed** button for dead postings (Reopen undoes it).
 - **Applied**: a to-do-style record of every job you've checked off as applied, with the date, best match first. Uncheck to undo.
 - **Activity**: what the worker did, grouped by day (runs, scoring, problems). Kept for 30 days.
 - **Keyboard** (dashboard and Jobs):
@@ -91,6 +99,8 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
   | `x` | Check off as applied (again to undo) |
   | `a` | Queue to apply |
   | `d` | Dismiss |
+  | `c` | Mark the posting closed |
+  | `⌘Z` / `Ctrl+Z` | Undo the last change |
 
 **Adding companies to watch:**
 
@@ -108,6 +118,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 | `npm test` | Vitest suite (in-memory SQLite, recorded fixtures, no network) |
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a migration after changing `lib/db/schema.ts` |
+| `npm run db:migrate` | Apply pending migrations without starting the app |
 | `npm run db:move` | One-time: move a database from the old `data/` folder to the data folder below (stop the app first) |
 
 The worker doesn't reload code changes, so restart it after pulling updates. Migrations apply automatically on start.
@@ -140,6 +151,8 @@ lib/llm/            Gemini/Ollama clients, model fallback, prompts, rate limitin
 lib/repo/           Database queries
 lib/db/             Drizzle schema and client
 worker/index.ts     The scheduler
+proxy.ts            Localhost-only guard (Host and cross-site checks)
+scripts/            One-off scripts: apply migrations, move the database
 drizzle/            SQL migrations
 tests/              Vitest tests and recorded fixtures
 docs/superpowers/   Original design spec and implementation plan
