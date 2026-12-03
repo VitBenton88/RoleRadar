@@ -1,5 +1,5 @@
 import { appDb } from "@/lib/db/app";
-import { restoreJobStatus, setJobStatus } from "@/lib/repo/jobs";
+import { closeJob, restoreJobStatus, setJobStatus } from "@/lib/repo/jobs";
 import { parseStatusPatch } from "@/lib/statuses";
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/jobs/[id]">) {
@@ -14,6 +14,13 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/jobs/[id]">) {
     if (result === "missing") return Response.json({ error: "Not found" }, { status: 404 });
     if (result === "conflict") return Response.json({ error: "The job changed since; not restored" }, { status: 409 });
     return Response.json({ id, status: patch.status });
+  }
+
+  if (patch.status === "closed") {
+    const result = await closeJob(db, id);
+    if (result === "missing") return Response.json({ error: "Not found" }, { status: 404 });
+    if (result === "applied") return Response.json({ error: "Applied jobs can't be marked closed" }, { status: 409 });
+    return Response.json({ id, status: "closed" });
   }
 
   const found = await setJobStatus(db, id, patch.status);

@@ -28,10 +28,11 @@ export function popEntry<T>(stack: readonly T[]): [T, T[]] | null {
 
 /**
  * The toast for a status change, or null when it isn't undoable: opening a job (new → seen) is a side effect,
- * not a decision, and a closed job can't be put back (only the worker sets closed).
+ * not a decision, and an action on a closed job isn't undoable (undo can reopen a job, never close one).
  */
 export function undoLabel(prev: JobStatus, next: PatchableStatus, title: string): string | null {
   if (prev === "closed" || prev === next) return null;
+  if (next === "closed") return `Marked "${title}" closed`;
   if (next === "dismissed") return `Dismissed "${title}"`;
   if (next === "applied") return `Marked "${title}" applied`;
   if (next === "queued") return `Queued "${title}"`;

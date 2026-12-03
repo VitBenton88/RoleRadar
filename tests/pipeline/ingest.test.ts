@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { runs } from "@/lib/db/schema";
+import { runs, type JobStatus } from "@/lib/db/schema";
 import { filterJobs, ingestBoardSource, ingestCompanySource } from "@/lib/pipeline/ingest";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { listCompanies, seedCompanies, setCompanyStatus } from "@/lib/repo/companies";
-import { listJobs, setJobStatus } from "@/lib/repo/jobs";
+import { closeJob, listJobs, setJobStatus } from "@/lib/repo/jobs";
 import { greenhouse } from "@/lib/sources/greenhouse";
 import { PartialFetchError, type BoardSource } from "@/lib/sources/types";
 import { testDb } from "../helpers/db";
@@ -229,6 +229,30 @@ describe("closed postings", () => {
     await poll(db, {}, 500);
     await poll(db, { jobs: [] });
     expect((await listJobs(db, {}))[0].status).toBe("new");
+  });
+
+  const everything = { status: ["new", "seen", "queued", "applied", "dismissed", "closed"] as JobStatus[] };
+
+  it("keeps a job you closed closed, even while its board still lists it", async () => {
+    const db = await setup();
+    await poll(db, gh(["Frontend Engineer"]));
+    const [j] = await listJobs(db, {});
+    await closeJob(db, j.id);
+    await poll(db, gh(["Frontend Engineer"]));
+    expect(await poll(db, gh(["Sales Lead"]))).toMatchObject({ closed: 0 });
+    expect((await listJobs(db, everything))[0]).toMatchObject({ status: "closed", closedByUser: true });
+  });
+
+  it("doesn't reopen a closed job just because an aggregator feed repeats it", async () => {
+    const db = await setup();
+    await poll(db, gh(["Frontend Engineer"]));
+    await poll(db, gh(["Sales Lead"]));
+    const feed: BoardSource = {
+      name: "remotive",
+      fetchAll: async () => [{ ...base, source: "remotive", locationText: "Remote - US", applyUrl: "https://remotive.com/1" }],
+    };
+    await ingestBoardSource(db, feed);
+    expect((await listJobs(db, everything))[0].status).toBe("closed");
   });
 
   it("reopens a closed job that comes back, as seen rather than new", async () => {

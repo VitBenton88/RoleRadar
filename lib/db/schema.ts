@@ -39,6 +39,8 @@ export const jobs = sqliteTable("jobs", {
   status: text("status").$type<JobStatus>().notNull().default("new"),
   /** When you marked it applied; cleared if you uncheck it. */
   appliedAt: integer("applied_at"),
+  /** You marked the posting closed (vs. the worker seeing it leave its board): feeds and boards never reopen it. Only true while status is closed. */
+  closedByUser: integer("closed_by_user", { mode: "boolean" }).notNull().default(false),
   /** Scoring attempts that failed on this job (not counting rate limits); see MAX_SCORE_FAILURES in lib/pipeline/score.ts. */
   scoreFailures: integer("score_failures").notNull().default(0),
 }, (t) => [index("jobs_company_status").on(t.companyId, t.status)]);

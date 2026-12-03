@@ -27,6 +27,13 @@ describe("undoLabel", () => {
     expect(undoLabel("queued", "seen", "FE")).toBe('Removed "FE" from queue');
   });
 
+  it("names marking a posting closed", () => {
+    for (const prev of ["new", "seen", "queued", "dismissed"] as const) {
+      expect(undoLabel(prev, "closed", "FE")).toBe('Marked "FE" closed');
+    }
+    expect(undoLabel("closed", "closed", "FE")).toBeNull();
+  });
+
   it("skips side effects and anything the worker owns", () => {
     expect(undoLabel("new", "seen", "FE")).toBeNull(); // opening a job
     expect(undoLabel("closed", "dismissed", "FE")).toBeNull(); // undo can't put a job back to closed

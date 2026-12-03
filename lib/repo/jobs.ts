@@ -35,6 +35,23 @@ export type ListJobsOptions = {
 type Incoming = NormalizedJob & { locClass: LocClass; companyId?: number | null };
 
 /**
+ * A closed job comes back only when its own company's board lists it again. Aggregator feeds repeat stale
+ * postings, so they never reopen one, and a posting you marked closed stays closed (dedupe is company + title +
+ * location class, so a later repost with the same title stays hidden too, as dismissed ones do).
+ */
+function reopens(
+  existing: { status: JobStatus; closedByUser: boolean; companyId: number | null },
+  incoming: Incoming,
+): boolean {
+  return (
+    existing.status === "closed" &&
+    !existing.closedByUser &&
+    incoming.companyId != null &&
+    incoming.companyId === existing.companyId
+  );
+}
+
+/**
  * Insert new jobs; for jobs already seen (same dedupe hash) only merge the source list.
  * firstSeenAt and status are never touched on update, so a re-seen job is not "new" again.
  */
@@ -48,14 +65,20 @@ export async function upsertJobs(
   for (const j of incoming) {
     const hash = dedupeHash(j);
     const [existing] = await db
-      .select({ id: jobs.id, sources: jobs.sources, status: jobs.status })
+      .select({
+        id: jobs.id,
+        sources: jobs.sources,
+        status: jobs.status,
+        companyId: jobs.companyId,
+        closedByUser: jobs.closedByUser,
+      })
       .from(jobs)
       .where(eq(jobs.dedupeHash, hash));
     if (existing) {
       updated++;
       const patch: Partial<Job> = {};
       if (!existing.sources.includes(j.source)) patch.sources = [...existing.sources, j.source];
-      if (existing.status === "closed") patch.status = "seen"; // reposted: back, but not new
+      if (reopens(existing, j)) patch.status = "seen"; // reposted: back, but not new
       if (Object.keys(patch).length) await db.update(jobs).set(patch).where(eq(jobs.id, existing.id));
       continue;
     }
@@ -125,7 +148,11 @@ export async function getJob(db: Db, id: number): Promise<JobWithScore | null> {
 export async function setJobStatus(db: Db, id: number, status: JobStatus, now: number = Date.now()): Promise<boolean> {
   const res = await db
     .update(jobs)
-    .set(status === "applied" ? { status, appliedAt: sql`coalesce(${jobs.appliedAt}, ${now})` } : { status, appliedAt: null })
+    .set(
+      status === "applied"
+        ? { status, appliedAt: sql`coalesce(${jobs.appliedAt}, ${now})`, closedByUser: false }
+        : { status, appliedAt: null, closedByUser: false },
+    )
     .where(eq(jobs.id, id));
   return res.rowsAffected > 0;
 }
@@ -140,15 +167,28 @@ export async function restoreJobStatus(
   to: { status: RestorableStatus; appliedAt: number | null },
   from: PatchableStatus,
 ): Promise<"restored" | "conflict" | "missing"> {
+  // Undoing your own close: only if you closed it, so a later close by the worker is never overridden.
+  const stillFrom = from === "closed" ? and(eq(jobs.status, from), eq(jobs.closedByUser, true)) : eq(jobs.status, from);
   const res = await db
     .update(jobs)
-    .set({ status: to.status, appliedAt: to.appliedAt })
-    .where(and(eq(jobs.id, id), eq(jobs.status, from)));
+    .set({ status: to.status, appliedAt: to.appliedAt, closedByUser: false })
+    .where(and(eq(jobs.id, id), stillFrom));
   if (res.rowsAffected > 0) return "restored";
   const [row] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, id));
   return row ? "conflict" : "missing";
 }
 
+
+/** You marked the posting closed (it's dead even if a feed still lists it). Applied jobs can't be closed. */
+export async function closeJob(db: Db, id: number): Promise<"closed" | "applied" | "missing"> {
+  const res = await db
+    .update(jobs)
+    .set({ status: "closed", closedByUser: true, appliedAt: null })
+    .where(and(eq(jobs.id, id), ne(jobs.status, "applied")));
+  if (res.rowsAffected > 0) return "closed";
+  const [row] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, id));
+  return row ? "applied" : "missing";
+}
 
 /**
  * After a successful, non-empty poll of a company's board, close its open jobs (new/seen)

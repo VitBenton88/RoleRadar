@@ -11,8 +11,8 @@ import { ScoreBadge } from "@/components/score-badge";
 import { useIsMac, useUndo } from "@/components/undo-provider";
 import { Button } from "@/components/ui/button";
 import type { JobListItem } from "@/lib/repo/jobs";
-import { applyLocal, mergeFromServer, restoreJob } from "@/lib/job-list-state";
-import type { PatchableStatus } from "@/lib/statuses";
+import { applyLocal, leavesList, mergeFromServer, restoreJob } from "@/lib/job-list-state";
+import { canMarkClosed, type PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { patchStatus } from "@/lib/job-status-client";
 import { isTyping } from "@/lib/keyboard";
@@ -70,7 +70,7 @@ export function JobList({
   async function change(job: JobListItem, status: PatchableStatus) {
     if (saving.has(job.id)) return;
     saving.add(job.id);
-    const leaves = status === "dismissed" || (queueActions && status !== "queued");
+    const leaves = leavesList(status, queueActions);
     const index = jobs.findIndex((j) => j.id === job.id);
     setError(null);
     touched.current.add(job.id);
@@ -116,6 +116,11 @@ export function JobList({
     void change(job, "dismissed");
   }
 
+  /** The posting is dead (e.g. a feed still lists a filled job). Not for applied jobs, which keep their record. */
+  function markClosed(job: JobListItem) {
+    if (canMarkClosed(job.status)) void change(job, "closed");
+  }
+
   // After an undo, the first list showing the restored job highlights its row and puts focus there.
   useEffect(() => {
     const flash = undo.flash;
@@ -153,6 +158,7 @@ export function JobList({
       else if (job && e.key === "a") open(job, "queued");
       else if (job && e.key === "d") dismiss(job);
       else if (job && e.key === "x") toggleApplied(job);
+      else if (job && e.key === "c") markClosed(job);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -256,6 +262,15 @@ export function JobList({
                 >
                   Remove
                 </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Mark ${job.title}'s posting closed`}
+                  title="The posting is gone"
+                  onClick={() => markClosed(job)}
+                >
+                  Closed
+                </Button>
               </div>
             )}
             <a
@@ -306,6 +321,7 @@ export function ShortcutHint() {
     ["x", "applied"],
     ["a", "queue"],
     ["d", "dismiss"],
+    ["c", "closed"],
     [undoKeyLabel(mac), "undo"],
   ];
   return (

@@ -36,6 +36,13 @@
       "when": 1796094332787,
       "tag": "0004_jobs_company_status",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796311614637,
+      "tag": "0005_closed_by_user",
+      "breakpoints": true
     }
   ]
 }

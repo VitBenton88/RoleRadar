@@ -1,0 +1,1 @@
+ALTER TABLE `jobs` ADD `closed_by_user` integer DEFAULT false NOT NULL;

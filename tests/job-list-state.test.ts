@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyLocal, mergeFromServer, restoreJob } from "@/lib/job-list-state";
+import { applyLocal, leavesList, mergeFromServer, restoreJob } from "@/lib/job-list-state";
+import { canMarkClosed } from "@/lib/statuses";
 
 type J = { id: number; status: string; appliedAt: number | null; title: string };
 const job = (id: number, status = "new", title = `Job ${id}`): J => ({ id, status, appliedAt: null, title });
@@ -65,5 +66,30 @@ describe("mergeFromServer", () => {
     const local = [job(1), job(2)]; // job 3 was dismissed locally, job 2 closed by the worker
     const out = mergeFromServer(local, [job(1)], new Set([3]));
     expect(ids(out)).toEqual([1]);
+  });
+});
+
+describe("leavesList", () => {
+  it("drops dismissed and closed jobs from every list", () => {
+    for (const queueActions of [false, true]) {
+      expect(leavesList("dismissed", queueActions)).toBe(true);
+      expect(leavesList("closed", queueActions)).toBe(true);
+    }
+  });
+
+  it("drops queue rows on anything but queued, and keeps other lists' rows", () => {
+    expect(leavesList("applied", true)).toBe(true);
+    expect(leavesList("seen", true)).toBe(true);
+    expect(leavesList("queued", true)).toBe(false);
+    expect(leavesList("applied", false)).toBe(false);
+    expect(leavesList("seen", false)).toBe(false);
+  });
+});
+
+describe("canMarkClosed", () => {
+  it("is for jobs you haven't applied to that aren't closed yet", () => {
+    expect(["new", "seen", "queued", "dismissed"].every((s) => canMarkClosed(s as never))).toBe(true);
+    expect(canMarkClosed("applied")).toBe(false);
+    expect(canMarkClosed("closed")).toBe(false);
   });
 });

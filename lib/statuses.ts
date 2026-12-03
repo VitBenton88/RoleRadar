@@ -1,18 +1,21 @@
-/** Every job status, in one place. closed: the posting disappeared from its company's board. */
+/** Every job status, in one place. closed: the posting is gone (it left its company's board, or you marked it closed). */
 export const JOB_STATUSES = ["new", "seen", "queued", "applied", "dismissed", "closed"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
-/** The statuses you can set from the UI (new and closed are set by the worker). */
-export const PATCHABLE_STATUSES = ["seen", "dismissed", "queued", "applied"] as const satisfies readonly JobStatus[];
+/** The statuses you can set from the UI (new is set by the worker; closed by the worker or by you). */
+export const PATCHABLE_STATUSES = ["seen", "dismissed", "queued", "applied", "closed"] as const satisfies readonly JobStatus[];
 export type PatchableStatus = (typeof PATCHABLE_STATUSES)[number];
 
 export const isJobStatus = (v: unknown): v is JobStatus =>
   typeof v === "string" && (JOB_STATUSES as readonly string[]).includes(v);
 
+/** Applied jobs keep their record (and date), so only jobs you haven't applied to can be marked closed. */
+export const canMarkClosed = (status: JobStatus) => status !== "applied" && status !== "closed";
+
 export const isPatchableStatus = (v: unknown): v is PatchableStatus =>
   typeof v === "string" && (PATCHABLE_STATUSES as readonly string[]).includes(v);
 
-/** What undo may put a job back to: anything but closed, which only the worker sets. */
+/** What undo may put a job back to: anything but closed (undo reopens closed jobs, it never closes them). */
 export const RESTORABLE_STATUSES = ["new", "seen", "queued", "applied", "dismissed"] as const satisfies readonly JobStatus[];
 export type RestorableStatus = (typeof RESTORABLE_STATUSES)[number];
 

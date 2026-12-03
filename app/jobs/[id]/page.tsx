@@ -14,6 +14,7 @@ import { tidyDescription } from "@/lib/pipeline/normalize";
 import { getJob } from "@/lib/repo/jobs";
 import { cn } from "@/lib/utils";
 import { AppliedToggle } from "./applied-toggle";
+import { ClosedToggle } from "./closed-toggle";
 import { MarkSeen } from "./mark-seen";
 
 async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -55,12 +56,22 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <AppliedToggle id={job.id} title={job.title} status={job.status} appliedAt={job.appliedAt} />
+          {job.status !== "closed" && (
+            <AppliedToggle id={job.id} title={job.title} status={job.status} appliedAt={job.appliedAt} />
+          )}
+          {/* Applied jobs keep their record; a job the worker closed is the worker's to reopen. */}
+          {job.status !== "applied" && (job.status !== "closed" || job.closedByUser) && (
+            <ClosedToggle id={job.id} title={job.title} status={job.status} />
+          )}
           <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants(), "shrink-0")}>
             Open posting <ExternalLink />
           </a>
         </div>
       </header>
+
+      {job.status === "closed" && !job.closedByUser && (
+        <p className="text-sm text-muted-foreground">This posting left the company&apos;s board.</p>
+      )}
 
       {job.score === null ? (
         <p className="text-sm text-muted-foreground">Not scored yet. The worker scores new jobs after each check.</p>

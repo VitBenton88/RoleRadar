@@ -34,3 +34,8 @@ export function mergeFromServer<T extends Row>(local: T[], server: T[], touched:
   });
   return out;
 }
+
+/** Whether a status change takes the row out of the list it was made in. */
+export function leavesList(status: string, queueActions: boolean): boolean {
+  return status === "dismissed" || status === "closed" || (queueActions && status !== "queued");
+}

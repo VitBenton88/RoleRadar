@@ -1,7 +1,8 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { scores } from "@/lib/db/schema";
+import { companies, jobs, scores, type JobStatus } from "@/lib/db/schema";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
-import { getJob, listJobs, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
+import { closeJob, getJob, listJobs, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { parseStatusPatch } from "@/lib/statuses";
 import { testDb } from "../helpers/db";
 
@@ -110,9 +111,9 @@ describe("rejected jobs", () => {
 });
 
 describe("isPatchableStatus", () => {
-  it("accepts only seen, dismissed, queued, applied", async () => {
+  it("accepts only seen, dismissed, queued, applied, closed", async () => {
     const { isPatchableStatus } = await import("@/lib/statuses");
-    expect(["seen", "dismissed", "queued", "applied"].every(isPatchableStatus)).toBe(true);
+    expect(["seen", "dismissed", "queued", "applied", "closed"].every(isPatchableStatus)).toBe(true);
     expect(isPatchableStatus("new")).toBe(false);
     expect(isPatchableStatus(5)).toBe(false);
   });
@@ -209,7 +210,7 @@ describe("parseStatusPatch", () => {
   it("keeps the plain status update as it was", () => {
     expect(parseStatusPatch({ status: "seen" })).toEqual({ kind: "set", status: "seen" });
     expect(parseStatusPatch({ status: "new" })).toHaveProperty("error");
-    expect(parseStatusPatch({ status: "closed" })).toHaveProperty("error");
+    expect(parseStatusPatch({ status: "closed" })).toEqual({ kind: "set", status: "closed" });
   });
 
   it("accepts an undo back to new, never to closed", () => {
@@ -220,6 +221,7 @@ describe("parseStatusPatch", () => {
       from: "dismissed",
     });
     expect(parseStatusPatch({ restore: { status: "closed", appliedAt: null }, from: "seen" })).toHaveProperty("error");
+    expect(parseStatusPatch({ restore: { status: "seen", appliedAt: null }, from: "closed" })).toMatchObject({ kind: "restore" });
   });
 
   it("needs an applied date exactly when restoring applied", () => {
@@ -233,5 +235,108 @@ describe("parseStatusPatch", () => {
     expect(parseStatusPatch({ restore: { status: "new", appliedAt: null }, from: "new" })).toHaveProperty("error");
     expect(parseStatusPatch(null)).toHaveProperty("error");
     expect(parseStatusPatch("seen")).toHaveProperty("error");
+  });
+});
+
+/** Companies 7 and 8, so jobs can point at them. */
+async function withCompanies(db: Awaited<ReturnType<typeof testDb>>) {
+  await db.insert(companies).values([
+    { id: 7, name: "Acme", ats: "greenhouse", slug: "acme" },
+    { id: 8, name: "Other", ats: "lever", slug: "other" },
+  ]);
+}
+
+describe("closeJob (you mark a posting closed)", () => {
+  async function oneJob() {
+    const db = await testDb();
+    await upsertJobs(db, [job()]);
+    const [j] = await listJobs(db, {});
+    return { db, id: j.id };
+  }
+  const all = { status: ["new", "seen", "queued", "applied", "dismissed", "closed"] as JobStatus[] };
+
+  it("closes seen, queued and dismissed jobs and remembers you did it", async () => {
+    for (const status of ["seen", "queued", "dismissed"] as const) {
+      const { db, id } = await oneJob();
+      await setJobStatus(db, id, status);
+      expect(await closeJob(db, id)).toBe("closed");
+      expect(await getJob(db, id)).toMatchObject({ status: "closed", closedByUser: true, appliedAt: null });
+    }
+  });
+
+  it("refuses to close an applied job, keeping its date", async () => {
+    const { db, id } = await oneJob();
+    await setJobStatus(db, id, "applied", 5000);
+    expect(await closeJob(db, id)).toBe("applied");
+    expect(await getJob(db, id)).toMatchObject({ status: "applied", appliedAt: 5000, closedByUser: false });
+  });
+
+  it("reports a job that doesn't exist", async () => {
+    const { db } = await oneJob();
+    expect(await closeJob(db, 9999)).toBe("missing");
+  });
+
+  it("forgets who closed it once the job gets any other status", async () => {
+    const { db, id } = await oneJob();
+    await closeJob(db, id);
+    await setJobStatus(db, id, "seen");
+    expect(await getJob(db, id)).toMatchObject({ status: "seen", closedByUser: false });
+  });
+
+  it("undo puts it back and clears the flag", async () => {
+    const { db, id } = await oneJob();
+    await setJobStatus(db, id, "queued");
+    await closeJob(db, id);
+    expect(await restoreJobStatus(db, id, { status: "queued", appliedAt: null }, "closed")).toBe("restored");
+    expect(await getJob(db, id)).toMatchObject({ status: "queued", closedByUser: false });
+  });
+
+  it("undo never reopens a job the worker closed", async () => {
+    const { db, id } = await oneJob();
+    await setJobStatus(db, id, "closed");
+    expect(await restoreJobStatus(db, id, { status: "seen", appliedAt: null }, "closed")).toBe("conflict");
+    expect((await getJob(db, id))?.status).toBe("closed");
+  });
+
+  it("stays closed when a feed or its own company's board returns it again", async () => {
+    const { db, id } = await oneJob();
+    await withCompanies(db);
+    await db.update(jobs).set({ companyId: 7 }).where(eq(jobs.id, id));
+    await closeJob(db, id);
+    await upsertJobs(db, [job({ source: "remotive" })]);
+    await upsertJobs(db, [{ ...job({ source: "greenhouse" }), companyId: 7 }]);
+    const [j] = await listJobs(db, all);
+    expect(j).toMatchObject({ status: "closed", closedByUser: true });
+    expect(j.sources).toEqual(["greenhouse", "remotive"]);
+  });
+});
+
+describe("reopening jobs the worker closed", () => {
+  async function workerClosed(companyId: number | null) {
+    const db = await testDb();
+    await upsertJobs(db, [job()]);
+    const [j] = await listJobs(db, {});
+    await withCompanies(db);
+    if (companyId !== null) await db.update(jobs).set({ companyId }).where(eq(jobs.id, j.id));
+    await setJobStatus(db, j.id, "closed");
+    return { db, id: j.id };
+  }
+
+  it("reopens as seen when its own company's board lists it again", async () => {
+    const { db, id } = await workerClosed(7);
+    await upsertJobs(db, [{ ...job(), companyId: 7 }]);
+    expect((await getJob(db, id))?.status).toBe("seen");
+  });
+
+  it("stays closed when an aggregator feed repeats it", async () => {
+    const { db, id } = await workerClosed(7);
+    await upsertJobs(db, [job({ source: "remotive" })]);
+    expect((await getJob(db, id))?.status).toBe("closed");
+  });
+
+  it("stays closed when a different company's board returns the same job", async () => {
+    const { db, id } = await workerClosed(7);
+    await upsertJobs(db, [{ ...job(), companyId: 8 }]);
+    expect((await getJob(db, id))?.status).toBe("closed");
   });
 });
