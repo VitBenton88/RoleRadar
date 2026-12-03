@@ -38,7 +38,7 @@ It runs entirely on your machine. There's no hosted service and no account, and 
 
 ## Setup
 
-Requires Node.js 22 or newer (developed on Node 26).
+Requires Node.js 22 or newer (developed on Node 26; `nvm use` picks it up from `.nvmrc`).
 
 ```bash
 npm install
