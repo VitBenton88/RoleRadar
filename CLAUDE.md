@@ -26,6 +26,7 @@ There are two processes and one SQLite database (Drizzle + `@libsql/client`, WAL
 
 - **Worker** (`worker/index.ts`): uses node-cron with schedules from `lib/schedule.ts` (`SOURCE_SCHEDULES`). The runner (`lib/pipeline/runner.ts`) holds a per-source lock. After each run, `afterRun` calls `scorePending`. The worker also handles the heartbeat (the dashboard's "worker running" state), nightly pruning and `maintainDb`, and a daily backup.
 - **Web** (Next.js 16 App Router): reads and updates the database through `lib/repo/*`. Status changes go through `PATCH /api/jobs/[id]`.
+- **Live updates**: `GET /api/live` is a server-sent events stream. It polls `PRAGMA data_version`, which changes only on commits from other connections (the worker), and sends a `liveSnapshot` (`lib/repo/live.ts`) when that snapshot changes; the minute heartbeat doesn't count. `components/live-updates.tsx`, mounted in the layout, uses `decideUpdate` (`lib/live-state.ts`): worker activity refreshes the page quietly, while job-list changes wait behind a "N new jobs · Show" bar.
 
 The pipeline runs in this order:
 1. **Source adapter** (`lib/sources/*`). There are two kinds: `CompanySource`, which fetches each watched company's ATS board, and `BoardSource`, which fetches an aggregator feed. Untrusted payloads are read through `str()` and `items()` in `lib/sources/types.ts`, so one malformed posting doesn't sink the batch. `PartialFetchError` keeps the jobs fetched before a failure.

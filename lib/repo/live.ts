@@ -1,0 +1,44 @@
+import { and, count, desc, eq, gte, max, ne, sql } from "drizzle-orm";
+import type { Db } from "@/lib/db/client";
+import { events, jobs, runs, scores } from "@/lib/db/schema";
+import { freshSince, postedOrSeen } from "@/lib/freshness";
+import type { LiveSnapshot } from "@/lib/live-state";
+
+/** Caps the payload; the dashboard's New list shows at most 100 anyway. */
+const NEW_IDS_LIMIT = 500;
+
+/**
+ * SQLite's counter of commits made by *other* connections (here: the worker). Almost free to read,
+ * so the stream polls this and only builds a snapshot when it moves.
+ */
+export async function dataVersion(db: Db): Promise<number> {
+  const [row] = await db.all<{ data_version: number }>(sql`PRAGMA data_version`);
+  return row.data_version;
+}
+
+export async function liveSnapshot(db: Db, now: number = Date.now()): Promise<LiveSnapshot> {
+  const [[j], [s], [ev], [run], newRows] = await Promise.all([
+    db
+      .select({
+        n: count(),
+        maxId: max(jobs.id),
+        closed: sql<number>`coalesce(sum(${jobs.status} = 'closed'), 0)`,
+      })
+      .from(jobs),
+    db.select({ n: count(), last: max(scores.createdAt) }).from(scores),
+    db.select({ last: max(events.id) }).from(events),
+    db.select({ last: max(runs.id) }).from(runs),
+    db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .where(and(eq(jobs.status, "new"), ne(jobs.locClass, "reject"), gte(postedOrSeen, freshSince(now))))
+      .orderBy(desc(jobs.id))
+      .limit(NEW_IDS_LIMIT),
+  ]);
+
+  return {
+    jobs: [j.n, j.maxId, j.closed, s.n, s.last].join(":"),
+    status: [ev.last, run.last].join(":"),
+    newIds: newRows.map((r) => r.id),
+  };
+}
