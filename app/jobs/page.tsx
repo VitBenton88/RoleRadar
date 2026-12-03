@@ -75,8 +75,8 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
 export default function JobsPage({ searchParams }: PageProps<"/jobs">) {
   return (
     <div className="space-y-6">
-      <header className="flex items-end justify-between gap-4">
-        <div className="space-y-1">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-64 flex-1 space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Jobs</h1>
           <p className="text-sm text-muted-foreground">Everything that passed the title and location filters.</p>
         </div>

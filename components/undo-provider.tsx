@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Kbd } from "@/components/ui/kbd";
 import { isTyping } from "@/lib/keyboard";
 import { restoreStatus } from "@/lib/job-status-client";
 import { isMacPlatform, isUndoKey, popEntry, pushEntry, restoredLabel, undoKeyLabel, type UndoEntry } from "@/lib/undo";
@@ -162,9 +163,9 @@ export function UndoToast() {
               className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-semibold text-emerald-400 hover:bg-background/15 focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:outline-none dark:text-emerald-700 dark:focus-visible:ring-emerald-700"
             >
               Undo
-              <kbd className="hidden rounded border border-background/25 bg-background/10 px-1 font-mono text-[11px] text-background/70 sm:inline">
+              <Kbd className="hidden h-auto border-b border-background/25 bg-background/10 font-normal text-background/70 sm:inline-flex">
                 {undoKeyLabel(mac)}
-              </kbd>
+              </Kbd>
             </button>
           ) : (
             <span className="pr-2" />

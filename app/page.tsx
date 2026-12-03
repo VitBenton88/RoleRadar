@@ -53,12 +53,12 @@ async function DashboardContent() {
 
       {d.newJobs.length > 0 ? (
         <section aria-labelledby="new-heading" className="space-y-3">
-          <div className="flex items-end justify-between gap-4">
-            <div>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-64 flex-1">
               <h2 id="new-heading" className="text-base font-semibold">
                 New <span className="font-mono text-muted-foreground">({d.newJobs.length})</span>
               </h2>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-pretty text-muted-foreground">
                 Posted in the last {FRESH_DAYS} days and not opened yet. Open, check off, queue or dismiss a
                 job to clear it.
               </p>

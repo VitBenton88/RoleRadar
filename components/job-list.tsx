@@ -3,21 +3,22 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
-import { Check, ExternalLink } from "lucide-react";
+import { Check, ExternalLink, Keyboard } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { useIsMac, useUndo } from "@/components/undo-provider";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import type { JobListItem } from "@/lib/repo/jobs";
 import { applyLocal, leavesList, mergeFromServer, restoreJob } from "@/lib/job-list-state";
 import { canMarkClosed, type PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { patchStatus } from "@/lib/job-status-client";
-import { isTyping } from "@/lib/keyboard";
+import { isTyping, shortcutGroups } from "@/lib/keyboard";
 import { isFreshMatch, isPriorityJob } from "@/lib/match";
-import { undoKeyLabel, undoLabel } from "@/lib/undo";
+import { undoLabel } from "@/lib/undo";
 import { cn } from "@/lib/utils";
 
 /** The title link of a row: where keyboard focus goes when j/k moves, so screen readers announce the job. */
@@ -314,24 +315,22 @@ export function AppliedCheckbox({ checked, label, onToggle }: { checked: boolean
 }
 
 export function ShortcutHint() {
-  const mac = useIsMac();
-  const keys: [string, string][] = [
-    ["j/k", "move"],
-    ["o", "open"],
-    ["x", "applied"],
-    ["a", "queue"],
-    ["d", "dismiss"],
-    ["c", "closed"],
-    [undoKeyLabel(mac), "undo"],
-  ];
+  const groups = shortcutGroups(useIsMac());
   return (
-    <p className="hidden items-center gap-3 text-xs text-muted-foreground sm:flex">
-      {keys.map(([k, label]) => (
-        <span key={k} className="flex items-center gap-1">
-          <kbd className="rounded border border-border bg-muted px-1 font-mono text-[11px]">{k}</kbd>
-          {label}
-        </span>
-      ))}
-    </p>
+    <div className="hidden shrink-0 items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground/80 shadow-xs sm:flex">
+      <Keyboard aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <ul aria-label="Keyboard shortcuts" className="flex items-center gap-2.5">
+        {groups.map((g) => (
+          <li key={g.label} className="flex items-center gap-3 border-l border-border pl-2.5 first-of-type:border-l-0 first-of-type:pl-0">
+            {g.keys.map(([k, action]) => (
+              <span key={k} className="flex items-center gap-1.5 whitespace-nowrap">
+                <Kbd>{k}</Kbd>
+                {action}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
