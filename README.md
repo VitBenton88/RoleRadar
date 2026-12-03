@@ -25,10 +25,12 @@ It runs entirely on your machine. There's no hosted service and no account, and 
 | Remotive, RemoteOK | Remote software-dev feeds | Hourly |
 | Hacker News "Who is hiring?" | Current month's thread | Daily, 9am |
 | JSearch (Google for Jobs via RapidAPI) | LinkedIn, Indeed, ZipRecruiter, Glassdoor and more, from 5 searches | Daily, 8am |
+| USAJOBS (official API) | Federal IT jobs (series 2210): remote, and within 75 miles of Miami | Daily, 7am |
 
 **Filtering and scoring:**
 
-- **Titles** must look frontend, fullstack, UI, React, Vue or web, and not manager, staff, intern, mobile or QA.
+- **Titles** must look frontend, fullstack, UI, React, Vue or web, and not manager, staff, intern, mobile or QA. USAJOBS postings may also be "IT Specialist (APPSW)", the federal title for software developers (not supervisory).
+- **Government jobs** get a *Gov* chip: anything from USAJOBS, or applied for on a .gov/.mil site, GovernmentJobs.com or Florida's People First.
 - **Locations** are classified as Remote US, South Florida, Unknown (the AI decides) or rejected.
 - **Scoring** only covers postings from the last 14 days, freshest first.
 - **Companies are discovered automatically.** When a JSearch result links to a company's own Greenhouse, Lever, Ashby or Workable board, that company is added to the watchlist.
@@ -50,14 +52,15 @@ Open http://127.0.0.1:3000, go to **Settings**, fill in your profile and upload 
 
 To fill the list straight away, run a source once: `npm run worker -- --once remotive`. `--once all` works too, but it also runs JSearch, which spends 5 of its 200 free monthly requests.
 
-### API keys (both free)
+### API keys (all free)
 
 | Variable | Where to get it | Used for |
 |---|---|---|
 | `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) | Fit scores |
 | `RAPIDAPI_KEY` | [JSearch on RapidAPI](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch): subscribe to the free Basic plan | LinkedIn/Indeed results |
+| `USAJOBS_API_KEY`, `USAJOBS_EMAIL` | [USAJOBS API request](https://developer.usajobs.gov/APIRequest/Index). The email is the one you registered with; USAJOBS requires it as the User-Agent | Federal jobs |
 
-Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI_KEY`, JSearch is skipped.
+Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI_KEY`, JSearch is skipped. Without the USAJOBS pair, USAJOBS is skipped.
 
 ### Optional settings (`.env.local`)
 

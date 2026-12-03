@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { Check, ExternalLink, Keyboard } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
+import { GovChip } from "@/components/gov-chip";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
 import { ScoreBadge } from "@/components/score-badge";
@@ -15,6 +16,7 @@ import type { JobListItem } from "@/lib/repo/jobs";
 import { applyLocal, leavesList, mergeFromServer, restoreJob } from "@/lib/job-list-state";
 import { canMarkClosed, type PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
+import { isGovJob } from "@/lib/gov";
 import { patchStatus } from "@/lib/job-status-client";
 import { isTyping, shortcutGroups } from "@/lib/keyboard";
 import { isFreshMatch, isPriorityJob } from "@/lib/match";
@@ -226,6 +228,7 @@ export function JobList({
               </Link>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <span>{job.company}</span>
+                {isGovJob(job) && <GovChip />}
                 {priority ? (
                   <PriorityChip locationText={job.locationText} />
                 ) : (

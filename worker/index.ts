@@ -13,6 +13,7 @@ import { pruneEvents, recordHeartbeat } from "@/lib/repo/events";
 import { latestRuns, pruneRuns, RUN_RETENTION_DAYS } from "@/lib/repo/runs";
 import { isDue, SOURCE_SCHEDULES } from "@/lib/schedule";
 import { createJsearch } from "@/lib/sources/jsearch";
+import { createUsajobs } from "@/lib/sources/usajobs";
 import { ashby } from "@/lib/sources/ashby";
 import { greenhouse } from "@/lib/sources/greenhouse";
 import { hn } from "@/lib/sources/hn";
@@ -61,7 +62,13 @@ async function main() {
 
   const runner = createRunner(db, {
     companies: [greenhouse, lever, ashby, workable],
-    boards: [remotive, remoteok, hn, createJsearch(db, { apiKey: process.env.RAPIDAPI_KEY })],
+    boards: [
+      remotive,
+      remoteok,
+      hn,
+      createJsearch(db, { apiKey: process.env.RAPIDAPI_KEY }),
+      createUsajobs({ apiKey: process.env.USAJOBS_API_KEY, email: process.env.USAJOBS_EMAIL }),
+    ],
     afterRun,
   });
 

@@ -36,6 +36,13 @@ describe("filterJobs", () => {
   });
 });
 
+describe("filterJobs federal titles", () => {
+  it("accepts IT Specialist (APPSW) only from USAJOBS", () => {
+    const appsw = { ...base, title: "IT Specialist (APPSW)" };
+    expect(filterJobs([{ ...appsw, source: "usajobs" }, { ...appsw, source: "remotive" }]).map((j) => j.source)).toEqual(["usajobs"]);
+  });
+});
+
 describe("filterJobs apply links", () => {
   it("drops jobs whose apply link isn't http(s) and strips such alternate links", () => {
     const out = filterJobs([

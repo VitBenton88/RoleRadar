@@ -61,21 +61,22 @@ export async function getJson<T>(
   url: string,
   slug: string,
   fetchFn: FetchFn = fetch,
+  headers: Record<string, string> = {},
 ): Promise<T> {
   try {
-    return await getJsonOnce<T>(url, slug, fetchFn);
+    return await getJsonOnce<T>(url, slug, fetchFn, headers);
   } catch (err) {
     if (!(err instanceof Retryable)) throw err;
     await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
-    return getJsonOnce<T>(url, slug, fetchFn);
+    return getJsonOnce<T>(url, slug, fetchFn, headers);
   }
 }
 
-async function getJsonOnce<T>(url: string, slug: string, fetchFn: FetchFn): Promise<T> {
+async function getJsonOnce<T>(url: string, slug: string, fetchFn: FetchFn, headers: Record<string, string>): Promise<T> {
   let res: Response;
   try {
     res = await fetchFn(url, {
-      headers: { accept: "application/json", "user-agent": "RoleRadar/1.0" },
+      headers: { accept: "application/json", "user-agent": "RoleRadar/1.0", ...headers },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {

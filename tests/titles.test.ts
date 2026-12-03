@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isRelevantTitle } from "@/lib/titles";
+import { isRelevantFederalTitle, isRelevantTitle } from "@/lib/titles";
 
 describe("isRelevantTitle", () => {
   it.each([
@@ -31,5 +31,23 @@ describe("isRelevantTitle", () => {
     ["Software Engineer (Vue/Nuxt)", true],
   ] as const)("%s → %s", (title, expected) => {
     expect(isRelevantTitle(title)).toBe(expected);
+  });
+});
+
+describe("isRelevantFederalTitle", () => {
+  it.each([
+    ["IT Specialist (APPSW)", true],
+    ["IT Specialist (APPSW/SYSANALYSIS)", true],
+    ["Information Technology Specialist (APPSW)", true],
+    ["IT Specialist (INFOSEC)", false],
+    ["Supervisory IT Specialist (APPSW)", false],
+    ["Front End Developer", true],
+    ["IT Program Manager", false],
+  ])("%s → %s", (title, expected) => {
+    expect(isRelevantFederalTitle(title)).toBe(expected);
+  });
+
+  it("leaves APPSW titles out of the ordinary filter", () => {
+    expect(isRelevantTitle("IT Specialist (APPSW)")).toBe(false);
   });
 });

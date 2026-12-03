@@ -12,3 +12,14 @@ export function isRelevantTitle(title: string): boolean {
   if (DESIGNER.test(t) && !ROLE.test(t)) return false;
   return DIRECT.test(t) || (ROLE.test(t) && AREA.test(t));
 }
+
+/** The federal 2210 series' software-development specialty: "IT Specialist (APPSW)", "(APPSW/SYSANALYSIS)". */
+const FEDERAL_DEV = /\b(?:it|information technology) specialist\b.*\bappsw\b/;
+const FEDERAL_EXCLUDE = /\bsupervisory\b/;
+
+/** isRelevantTitle, plus federal developer titles that never say "frontend". Only for USAJOBS postings. */
+export function isRelevantFederalTitle(title: string): boolean {
+  const t = title.toLowerCase();
+  if (FEDERAL_EXCLUDE.test(t)) return false;
+  return isRelevantTitle(title) || (!EXCLUDE.test(t) && FEDERAL_DEV.test(t));
+}

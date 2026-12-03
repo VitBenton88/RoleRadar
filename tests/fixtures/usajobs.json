@@ -1,0 +1,58 @@
+{
+  "LanguageCode": "EN",
+  "SearchParameters": {},
+  "SearchResult": {
+    "SearchResultCount": 4,
+    "SearchResultCountAll": 4,
+    "SearchResultItems": [
+      {
+        "MatchedObjectId": "800001",
+        "MatchedObjectDescriptor": {
+          "PositionID": "VA-26-0001",
+          "PositionTitle": "IT Specialist (APPSW)",
+          "PositionURI": "https://www.usajobs.gov/GetJob/ViewDetails/800001",
+          "ApplyURI": ["https://www.usajobs.gov/GetJob/ViewDetails/800001?PostingChannelID=RESTAPI"],
+          "PositionLocationDisplay": "Anywhere in the U.S. (remote job)",
+          "PositionLocation": [{ "LocationName": "Anywhere in the U.S. (remote job)", "CountryCode": "United States", "CityName": "Anywhere in the U.S. (remote job)" }],
+          "OrganizationName": "Veterans Affairs, Office of Information and Technology",
+          "DepartmentName": "Department of Veterans Affairs",
+          "PublicationStartDate": "2026-11-28T00:00:00.0000",
+          "QualificationSummary": "Experience building web applications with React.",
+          "UserArea": { "Details": { "JobSummary": "Build veteran-facing web apps.", "MajorDuties": ["Develop UI components", "Write tests"] } }
+        },
+        "RelevanceRank": 1
+      },
+      {
+        "MatchedObjectId": "800002",
+        "MatchedObjectDescriptor": {
+          "PositionID": "DHS-26-0002",
+          "PositionTitle": "Front End Developer",
+          "PositionURI": "https://www.usajobs.gov/GetJob/ViewDetails/800002",
+          "PositionLocationDisplay": "Multiple Locations",
+          "PositionLocation": [
+            { "LocationName": "Miami, Florida", "CityName": "Miami, Florida" },
+            { "LocationName": "Washington, District of Columbia", "CityName": "Washington, District of Columbia" }
+          ],
+          "OrganizationName": "",
+          "DepartmentName": "Department of Homeland Security",
+          "PublicationStartDate": "2026-11-30T00:00:00.0000",
+          "UserArea": { "Details": { "JobSummary": "Front end work.", "MajorDuties": "Builds accessible pages." } }
+        },
+        "RelevanceRank": 2
+      },
+      {
+        "MatchedObjectId": "800003",
+        "MatchedObjectDescriptor": {
+          "PositionTitle": "Supervisory IT Specialist (APPSW)",
+          "PositionURI": "https://www.usajobs.gov/GetJob/ViewDetails/800003",
+          "PositionLocation": [{ "LocationName": "Miami, Florida" }],
+          "OrganizationName": "Internal Revenue Service",
+          "PublicationStartDate": "2026-11-29T00:00:00.0000"
+        },
+        "RelevanceRank": 3
+      },
+      { "MatchedObjectId": "800004", "MatchedObjectDescriptor": { "PositionTitle": null, "PositionLocation": null, "UserArea": null } },
+      null
+    ]
+  }
+}

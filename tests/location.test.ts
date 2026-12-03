@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyLocation } from "@/lib/location";
+import { classifyJobLocation, classifyLocation } from "@/lib/location";
 
 describe("classifyLocation", () => {
   it.each([
@@ -81,5 +81,12 @@ describe("classifyLocation", () => {
     ["Greece", undefined, "reject"], // remote flag alone may be worldwide; let the LLM decide
   ] as const)("%j (remote=%s) → %s", (text, remote, expected) => {
     expect(classifyLocation(text, remote)).toBe(expected);
+  });
+});
+
+describe("federal location text", () => {
+  it("reads USAJOBS remote and multi-city locations", () => {
+    expect(classifyJobLocation("Anywhere in the U.S. (remote job)", true, "IT Specialist (APPSW)")).toBe("remote_us");
+    expect(classifyJobLocation("Miami, Florida; Washington, District of Columbia", false, "Front End Developer")).toBe("south_florida");
   });
 });

@@ -3,12 +3,14 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
+import { GovChip } from "@/components/gov-chip";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { appDb, requestNow } from "@/lib/db/app";
 import { timeAgo } from "@/lib/format";
+import { isGovJob } from "@/lib/gov";
 import { isFreshMatch, isPriorityJob } from "@/lib/match";
 import { tidyDescription } from "@/lib/pipeline/normalize";
 import { getJob } from "@/lib/repo/jobs";
@@ -39,6 +41,7 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
           <h1 className="text-2xl font-semibold tracking-tight">{job.title}</h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="font-medium text-foreground">{job.company}</span>
+            {isGovJob(job) && <GovChip />}
             {priority ? (
               <PriorityChip locationText={job.locationText} />
             ) : (

@@ -6,7 +6,7 @@ import { listCompanies, markCompanyChecked } from "@/lib/repo/companies";
 import { closeMissingJobs, upsertJobs } from "@/lib/repo/jobs";
 import { recordRun, type RunResult } from "@/lib/repo/runs";
 import { PartialFetchError, type BoardSource, type CompanySource, type FetchFn } from "@/lib/sources/types";
-import { isRelevantTitle } from "@/lib/titles";
+import { isRelevantFederalTitle, isRelevantTitle } from "@/lib/titles";
 import { dedupeHash, fixMojibake, type NormalizedJob } from "./normalize";
 
 
@@ -35,7 +35,8 @@ function repairText(j: NormalizedJob): NormalizedJob {
 
 export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: LocClass })[] {
   return jobs.map(repairText).flatMap((j) => {
-    if (!isRelevantTitle(j.title) || !isWebUrl(j.applyUrl)) return [];
+    const relevant = j.source === "usajobs" ? isRelevantFederalTitle(j.title) : isRelevantTitle(j.title);
+    if (!relevant || !isWebUrl(j.applyUrl)) return [];
     const locClass = classifyJobLocation(j.locationText, j.remote, j.title);
     if (locClass === "reject") return [];
     const altApplyUrls = j.altApplyUrls?.filter(isWebUrl);
