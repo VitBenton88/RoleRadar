@@ -2,11 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, ExternalLink } from "lucide-react";
+import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { LocChip } from "@/components/loc-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { appDb, requestNow } from "@/lib/db/app";
 import { timeAgo } from "@/lib/format";
+import { isFreshMatch } from "@/lib/match";
 import { tidyDescription } from "@/lib/pipeline/normalize";
 import { getJob } from "@/lib/repo/jobs";
 import { cn } from "@/lib/utils";
@@ -29,6 +31,7 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="font-medium text-foreground">{job.company}</span>
             <LocChip locClass={job.locClass} />
+            {isFreshMatch(job, now) && <FreshMatchChip />}
             {[job.locationText || "Location not stated", timeAgo(job.postedAt ?? job.firstSeenAt, now)].map((part) => (
               <span key={part} className="before:mr-2 before:content-['·']">
                 {part}

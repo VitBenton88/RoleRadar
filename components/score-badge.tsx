@@ -1,3 +1,4 @@
+import { APPLY_TODAY_SCORE } from "@/lib/match";
 import { cn } from "@/lib/utils";
 
 export function ScoreBadge({ score, className }: { score: number | null; className?: string }) {
@@ -5,7 +6,7 @@ export function ScoreBadge({ score, className }: { score: number | null; classNa
   const tone =
     score === null
       ? "border-border text-muted-foreground"
-      : score >= 85
+      : score >= APPLY_TODAY_SCORE
         ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
         : "border-border bg-muted/40 text-foreground/80";
   return (

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
+import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { LocChip } from "@/components/loc-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { applyLocal, mergeFromServer, restoreJob } from "@/lib/job-list-state";
 import type { PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { patchStatus } from "@/lib/job-status-client";
+import { isFreshMatch } from "@/lib/match";
 import { cn } from "@/lib/utils";
 
 const isTyping = (el: EventTarget | null) =>
@@ -162,6 +164,7 @@ export function JobList({
               <span>{job.company}</span>
               {/* Remote US is the norm; only the exceptions are worth a chip. */}
               {job.locClass !== "remote_us" && <LocChip locClass={job.locClass} title={job.locationText} />}
+              {isFreshMatch(job, now) && <FreshMatchChip />}
               <span title={job.postedAt ? `Posted ${formatDateTime(job.postedAt)}` : undefined}>
                 {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
               </span>
