@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { isMacPlatform, isUndoKey, popEntry, pushEntry, restoredLabel, undoKeyLabel, undoLabel } from "@/lib/undo";
+
+const entry = (jobId: number) => ({ key: jobId, jobId });
+
+describe("undo stack", () => {
+  it("keeps the newest last and drops the oldest past the cap", () => {
+    let stack: ReturnType<typeof entry>[] = [];
+    for (let i = 1; i <= 12; i++) stack = pushEntry(stack, entry(i));
+    expect(stack.map((e) => e.jobId)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it("pops the newest entry", () => {
+    const [top, rest] = popEntry([entry(1), entry(2)])!;
+    expect(top.jobId).toBe(2);
+    expect(rest.map((e) => e.jobId)).toEqual([1]);
+    expect(popEntry([])).toBeNull();
+  });
+});
+
+describe("undoLabel", () => {
+  it("names each undoable action", () => {
+    expect(undoLabel("new", "dismissed", "FE")).toBe('Dismissed "FE"');
+    expect(undoLabel("seen", "applied", "FE")).toBe('Marked "FE" applied');
+    expect(undoLabel("applied", "seen", "FE")).toBe('Unmarked "FE" as applied');
+    expect(undoLabel("new", "queued", "FE")).toBe('Queued "FE"');
+    expect(undoLabel("queued", "seen", "FE")).toBe('Removed "FE" from queue');
+  });
+
+  it("skips side effects and anything the worker owns", () => {
+    expect(undoLabel("new", "seen", "FE")).toBeNull(); // opening a job
+    expect(undoLabel("closed", "dismissed", "FE")).toBeNull(); // undo can't put a job back to closed
+  });
+});
+
+describe("restoredLabel", () => {
+  it("says how many undos are left", () => {
+    expect(restoredLabel("FE", 0)).toBe('Restored "FE"');
+    expect(restoredLabel("FE", 2)).toBe('Restored "FE" · 2 more to undo');
+  });
+});
+
+describe("isUndoKey", () => {
+  const key = (over: Partial<Parameters<typeof isUndoKey>[0]> = {}) => ({
+    key: "z",
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    repeat: false,
+    ...over,
+  });
+
+  it("is Cmd+Z on a Mac and Ctrl+Z elsewhere", () => {
+    expect(isUndoKey(key({ metaKey: true }), true)).toBe(true);
+    expect(isUndoKey(key({ ctrlKey: true }), true)).toBe(false);
+    expect(isUndoKey(key({ ctrlKey: true }), false)).toBe(true);
+    expect(isUndoKey(key({ metaKey: true }), false)).toBe(false);
+  });
+
+  it("ignores redo, other modifiers, held keys and other letters", () => {
+    expect(isUndoKey(key({ metaKey: true, shiftKey: true, key: "Z" }), true)).toBe(false);
+    expect(isUndoKey(key({ metaKey: true, altKey: true }), true)).toBe(false);
+    expect(isUndoKey(key({ metaKey: true, repeat: true }), true)).toBe(false);
+    expect(isUndoKey(key({ metaKey: true, key: "y" }), true)).toBe(false);
+    expect(isUndoKey(key(), true)).toBe(false);
+  });
+});
+
+describe("platform", () => {
+  it("detects Apple platforms", () => {
+    expect(["MacIntel", "macOS", "iPhone"].every(isMacPlatform)).toBe(true);
+    expect(["Win32", "Windows", "Linux x86_64", ""].some(isMacPlatform)).toBe(false);
+  });
+
+  it("shows the matching shortcut", () => {
+    expect(undoKeyLabel(true)).toBe("⌘Z");
+    expect(undoKeyLabel(false)).toBe("Ctrl+Z");
+  });
+});

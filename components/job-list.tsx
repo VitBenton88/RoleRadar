@@ -8,17 +8,17 @@ import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
 import { ScoreBadge } from "@/components/score-badge";
+import { useIsMac, useUndo } from "@/components/undo-provider";
 import { Button } from "@/components/ui/button";
 import type { JobListItem } from "@/lib/repo/jobs";
 import { applyLocal, mergeFromServer, restoreJob } from "@/lib/job-list-state";
 import type { PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { patchStatus } from "@/lib/job-status-client";
+import { isTyping } from "@/lib/keyboard";
 import { isFreshMatch, isPriorityJob } from "@/lib/match";
+import { undoKeyLabel, undoLabel } from "@/lib/undo";
 import { cn } from "@/lib/utils";
-
-const isTyping = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
 
 /** The title link of a row: where keyboard focus goes when j/k moves, so screen readers announce the job. */
 const rowLink = (row: HTMLLIElement | null | undefined) => row?.querySelector<HTMLAnchorElement>("a[data-row-link]");
@@ -45,8 +45,20 @@ export function JobList({
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   /** Jobs changed during this visit: they stay in the list even if fresh server data no longer includes them. */
   const touched = useRef(new Set<number>());
-  /** One save per job at a time, so quick double toggles can't land out of order. */
-  const saving = useRef(new Set<number>());
+  /** One save per job at a time (shared with every list on the page), so quick double toggles can't land out of order. */
+  const undo = useUndo();
+  const saving = undo.saving;
+  /** Undo can fire after this list is gone (e.g. its section emptied); then it must not touch state. */
+  const alive = useRef(false);
+  /** The row undo just restored, ringed for a moment. */
+  const [ringId, setRingId] = useState<number | null>(null);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   // Fresh server data (after router.refresh or navigation) replaces the list, keeping rows you acted on.
   if (initial !== server) {
@@ -56,8 +68,8 @@ export function JobList({
 
   /** Apply a status change optimistically; undo just this job if the server didn't save it. */
   async function change(job: JobListItem, status: PatchableStatus) {
-    if (saving.current.has(job.id)) return;
-    saving.current.add(job.id);
+    if (saving.has(job.id)) return;
+    saving.add(job.id);
     const leaves = status === "dismissed" || (queueActions && status !== "queued");
     const index = jobs.findIndex((j) => j.id === job.id);
     setError(null);
@@ -65,11 +77,26 @@ export function JobList({
     setJobs((js) => applyLocal(js, job.id, status, { leaves, now: Date.now() }));
     if (leaves) setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
     const ok = await patchStatus(job.id, status);
-    saving.current.delete(job.id);
+    saving.delete(job.id);
     if (!ok) {
       setJobs((js) => restoreJob(js, job, index));
       setError(`Couldn't save "${job.title}" as ${status}. Try again.`);
       return;
+    }
+    const label = undoLabel(job.status, status, job.title);
+    if (label && job.status !== "closed") {
+      undo.push({
+        jobId: job.id,
+        title: job.title,
+        prev: { status: job.status, appliedAt: job.appliedAt },
+        next: status,
+        label,
+        restoreLocal: () => {
+          if (!alive.current) return;
+          touched.current.add(job.id);
+          setJobs((js) => restoreJob(js, job, index));
+        },
+      });
     }
     // Other lists and counts on the page (and pages you go back to) pick up the change.
     startTransition(() => router.refresh());
@@ -88,6 +115,23 @@ export function JobList({
   function dismiss(job: JobListItem) {
     void change(job, "dismissed");
   }
+
+  // After an undo, the first list showing the restored job highlights its row and puts focus there.
+  useEffect(() => {
+    const flash = undo.flash;
+    if (!flash) return;
+    const i = jobs.findIndex((j) => j.id === flash.jobId);
+    if (i < 0 || !undo.claimFlash(flash.token)) return;
+    const frame = requestAnimationFrame(() => {
+      if (keyboard) setFocus(i);
+      setRingId(flash.jobId);
+      const row = rows.current[i];
+      rowLink(row)?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "nearest" });
+      setTimeout(() => setRingId((id) => (id === flash.jobId ? null : id)), 1200);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [undo, jobs, keyboard]);
 
   useEffect(() => {
     if (!keyboard) return;
@@ -142,7 +186,8 @@ export function JobList({
             // Tabbing into a row (its checkbox, link or buttons) makes it the row the shortcuts act on.
             onFocus={() => keyboard && focus !== i && setFocus(i)}
             className={cn(
-              "group flex items-center gap-3 py-3 transition-colors sm:gap-4",
+              "group flex items-center gap-3 py-3 transition-[color,background-color,box-shadow] sm:gap-4",
+              ringId === job.id && "ring-2 ring-emerald-500/50 ring-inset",
               // Priority rows: a real 4px violet border (the emerald focus stripe is an inset shadow, so both show),
               // with 4px less left padding so the content doesn't shift.
               priority ? "border-l-4 border-l-violet-500 pl-2 pr-3 sm:pl-3 sm:pr-4" : "px-3 sm:px-4",
@@ -254,12 +299,14 @@ export function AppliedCheckbox({ checked, label, onToggle }: { checked: boolean
 }
 
 export function ShortcutHint() {
+  const mac = useIsMac();
   const keys: [string, string][] = [
     ["j/k", "move"],
     ["o", "open"],
     ["x", "applied"],
     ["a", "queue"],
     ["d", "dismiss"],
+    [undoKeyLabel(mac), "undo"],
   ];
   return (
     <p className="hidden items-center gap-3 text-xs text-muted-foreground sm:flex">

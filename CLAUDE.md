@@ -61,6 +61,8 @@ Data lives outside the repo: `~/Library/Application Support/RoleRadar/` on macOS
 
 After a successful save it calls `router.refresh()` inside `startTransition`. Keyboard shortcuts (j/k/o/a/d/x) only apply when `keyboard` is set.
 
+Undo (Cmd/Ctrl+Z, plus a toast): `components/undo-provider.tsx`, mounted in the layout, keeps the last 10 status changes. Pure helpers live in `lib/undo.ts`. `JobList` and the job page's `AppliedToggle` push an entry after each successful save. The automatic new→seen from opening a job is not undoable. An undo sends `PATCH /api/jobs/[id]` with `{restore: {status, appliedAt}, from}` (`parseStatusPatch` in `lib/statuses.ts`). `restoreJobStatus` applies it only if the job is still `from`; otherwise it returns 409. This is the only way to set `new` from the UI, and `closed` is never restorable.
+
 ## Gotchas
 
 - `lib/db/schema.ts` must use **relative imports** (e.g. `../statuses`), because drizzle-kit can't resolve `@/`.

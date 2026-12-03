@@ -55,7 +55,7 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <AppliedToggle id={job.id} applied={job.status === "applied"} appliedAt={job.appliedAt} />
+          <AppliedToggle id={job.id} title={job.title} status={job.status} appliedAt={job.appliedAt} />
           <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className={cn(buttonVariants(), "shrink-0")}>
             Open posting <ExternalLink />
           </a>

@@ -1,15 +1,33 @@
-import type { PatchableStatus } from "@/lib/statuses";
+import type { PatchableStatus, RestorableStatus } from "@/lib/statuses";
+
+async function patch(id: number, body: unknown): Promise<Response | null> {
+  try {
+    return await fetch(`/api/jobs/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return null;
+  }
+}
 
 /** Save a job's status from the browser. Resolves false (never throws) if it wasn't saved. */
 export async function patchStatus(id: number, status: PatchableStatus): Promise<boolean> {
-  try {
-    const res = await fetch(`/api/jobs/${id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  return (await patch(id, { status }))?.ok ?? false;
+}
+
+/**
+ * Undo: put a job back to `prev` if it is still `from`. "conflict" means it changed since (or is gone),
+ * so the undo no longer applies; "failed" means it didn't reach the server and can be retried.
+ */
+export async function restoreStatus(
+  id: number,
+  prev: { status: RestorableStatus; appliedAt: number | null },
+  from: PatchableStatus,
+): Promise<"ok" | "conflict" | "failed"> {
+  const res = await patch(id, { restore: prev, from });
+  if (!res) return "failed";
+  if (res.ok) return "ok";
+  return res.status === 409 || res.status === 404 ? "conflict" : "failed";
 }

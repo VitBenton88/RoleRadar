@@ -2,6 +2,7 @@ import { and, asc, desc, eq, getTableColumns, gte, inArray, ne, notInArray, or, 
 import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
 import { postedOrSeen } from "@/lib/freshness";
+import type { PatchableStatus, RestorableStatus } from "@/lib/statuses";
 import { dedupeHash, type NormalizedJob } from "@/lib/pipeline/normalize";
 
 export type JobWithScore = Job & {
@@ -127,6 +128,25 @@ export async function setJobStatus(db: Db, id: number, status: JobStatus, now: n
     .set(status === "applied" ? { status, appliedAt: sql`coalesce(${jobs.appliedAt}, ${now})` } : { status, appliedAt: null })
     .where(eq(jobs.id, id));
   return res.rowsAffected > 0;
+}
+
+/**
+ * Undo: put a job back to an earlier status and applied date, but only if it is still `from`
+ * (the status the undone action set). If the worker or another tab changed it since, nothing is overwritten.
+ */
+export async function restoreJobStatus(
+  db: Db,
+  id: number,
+  to: { status: RestorableStatus; appliedAt: number | null },
+  from: PatchableStatus,
+): Promise<"restored" | "conflict" | "missing"> {
+  const res = await db
+    .update(jobs)
+    .set({ status: to.status, appliedAt: to.appliedAt })
+    .where(and(eq(jobs.id, id), eq(jobs.status, from)));
+  if (res.rowsAffected > 0) return "restored";
+  const [row] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, id));
+  return row ? "conflict" : "missing";
 }
 
 

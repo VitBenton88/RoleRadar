@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { scores } from "@/lib/db/schema";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
-import { getJob, listJobs, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
+import { getJob, listJobs, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
+import { parseStatusPatch } from "@/lib/statuses";
 import { testDb } from "../helpers/db";
 
 function job(over: Partial<NormalizedJob> = {}): NormalizedJob & { locClass: "remote_us" } {
@@ -157,5 +158,80 @@ describe("listJobs payload and search", () => {
     ]);
     expect((await listJobs(db, { q: "node_js" })).map((j) => j.title)).toEqual(["Node_JS Frontend"]);
     expect((await listJobs(db, { q: "100%" })).map((j) => j.title)).toEqual(["Frontend 100% Remote"]);
+  });
+});
+
+describe("restoreJobStatus (undo)", () => {
+  async function oneJob() {
+    const db = await testDb();
+    await upsertJobs(db, [job()]);
+    const [j] = await listJobs(db, {});
+    return { db, id: j.id };
+  }
+
+  it("puts a dismissed job back to new", async () => {
+    const { db, id } = await oneJob();
+    await setJobStatus(db, id, "dismissed");
+    expect(await restoreJobStatus(db, id, { status: "new", appliedAt: null }, "dismissed")).toBe("restored");
+    expect(await getJob(db, id)).toMatchObject({ status: "new", appliedAt: null });
+  });
+
+  it("restores the original applied date exactly", async () => {
+    const { db, id } = await oneJob();
+    await setJobStatus(db, id, "applied", 5000);
+    await setJobStatus(db, id, "seen", 9000);
+    expect(await restoreJobStatus(db, id, { status: "applied", appliedAt: 5000 }, "seen")).toBe("restored");
+    expect(await getJob(db, id)).toMatchObject({ status: "applied", appliedAt: 5000 });
+  });
+
+  it("clears the applied date when restoring an unapplied status", async () => {
+    const { db, id } = await oneJob();
+    await setJobStatus(db, id, "applied", 5000);
+    expect(await restoreJobStatus(db, id, { status: "seen", appliedAt: null }, "applied")).toBe("restored");
+    expect(await getJob(db, id)).toMatchObject({ status: "seen", appliedAt: null });
+  });
+
+  it("refuses when the job changed since (e.g. the worker closed it)", async () => {
+    const { db, id } = await oneJob();
+    await setJobStatus(db, id, "dismissed");
+    await setJobStatus(db, id, "closed");
+    expect(await restoreJobStatus(db, id, { status: "new", appliedAt: null }, "dismissed")).toBe("conflict");
+    expect((await getJob(db, id))?.status).toBe("closed");
+  });
+
+  it("reports a job that doesn't exist", async () => {
+    const { db } = await oneJob();
+    expect(await restoreJobStatus(db, 9999, { status: "new", appliedAt: null }, "dismissed")).toBe("missing");
+  });
+});
+
+describe("parseStatusPatch", () => {
+  it("keeps the plain status update as it was", () => {
+    expect(parseStatusPatch({ status: "seen" })).toEqual({ kind: "set", status: "seen" });
+    expect(parseStatusPatch({ status: "new" })).toHaveProperty("error");
+    expect(parseStatusPatch({ status: "closed" })).toHaveProperty("error");
+  });
+
+  it("accepts an undo back to new, never to closed", () => {
+    expect(parseStatusPatch({ restore: { status: "new", appliedAt: null }, from: "dismissed" })).toEqual({
+      kind: "restore",
+      status: "new",
+      appliedAt: null,
+      from: "dismissed",
+    });
+    expect(parseStatusPatch({ restore: { status: "closed", appliedAt: null }, from: "seen" })).toHaveProperty("error");
+  });
+
+  it("needs an applied date exactly when restoring applied", () => {
+    expect(parseStatusPatch({ restore: { status: "applied", appliedAt: 5000 }, from: "seen" })).toMatchObject({ kind: "restore" });
+    expect(parseStatusPatch({ restore: { status: "applied", appliedAt: null }, from: "seen" })).toHaveProperty("error");
+    expect(parseStatusPatch({ restore: { status: "applied", appliedAt: 1.5 }, from: "seen" })).toHaveProperty("error");
+    expect(parseStatusPatch({ restore: { status: "seen", appliedAt: 5000 }, from: "applied" })).toHaveProperty("error");
+  });
+
+  it("rejects a bad from status or body", () => {
+    expect(parseStatusPatch({ restore: { status: "new", appliedAt: null }, from: "new" })).toHaveProperty("error");
+    expect(parseStatusPatch(null)).toHaveProperty("error");
+    expect(parseStatusPatch("seen")).toHaveProperty("error");
   });
 });

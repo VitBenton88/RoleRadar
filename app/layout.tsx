@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { LiveUpdates } from "@/components/live-updates";
 import { Nav } from "@/components/nav";
+import { UndoProvider, UndoToast } from "@/components/undo-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
@@ -23,12 +24,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false} disableTransitionOnChange>
-          <Nav />
-          <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">{children}</main>
-          {/* usePathname needs a Suspense boundary under cacheComponents. */}
-          <Suspense fallback={null}>
-            <LiveUpdates />
-          </Suspense>
+          <UndoProvider>
+            <Nav />
+            <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-6">{children}</main>
+            {/* Bottom stack: the undo toast lowest (closest to hand), the "new jobs" bar above it. */}
+            <div className="pointer-events-none fixed inset-x-0 bottom-6 z-30 flex flex-col-reverse items-center gap-2 px-4">
+              <UndoToast />
+              {/* usePathname needs a Suspense boundary under cacheComponents. */}
+              <Suspense fallback={null}>
+                <LiveUpdates />
+              </Suspense>
+            </div>
+          </UndoProvider>
         </ThemeProvider>
       </body>
     </html>
