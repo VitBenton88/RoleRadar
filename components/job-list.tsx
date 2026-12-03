@@ -6,6 +6,7 @@ import { startTransition, useEffect, useRef, useState } from "react";
 import { Check, ExternalLink } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { LocChip } from "@/components/loc-chip";
+import { PriorityChip } from "@/components/priority-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { Button } from "@/components/ui/button";
 import type { JobListItem } from "@/lib/repo/jobs";
@@ -13,7 +14,7 @@ import { applyLocal, mergeFromServer, restoreJob } from "@/lib/job-list-state";
 import type { PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { patchStatus } from "@/lib/job-status-client";
-import { isFreshMatch } from "@/lib/match";
+import { isFreshMatch, isPriorityJob } from "@/lib/match";
 import { cn } from "@/lib/utils";
 
 const isTyping = (el: EventTarget | null) =>
@@ -125,88 +126,106 @@ export function JobList({
       </p>
     )}
     <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60 bg-card shadow-xs">
-      {jobs.map((job, i) => (
-        <li
-          key={job.id}
-          ref={(el) => {
-            rows.current[i] = el;
-          }}
-          data-job-id={job.id}
-          aria-current={keyboard && i === focus ? "true" : undefined}
-          // mousemove, not mouseenter: a row scrolled under a resting pointer by j/k mustn't steal the highlight.
-          onMouseMove={() => keyboard && focus !== i && setFocus(i)}
-          // Tabbing into a row (its checkbox, link or buttons) makes it the row the shortcuts act on.
-          onFocus={() => keyboard && focus !== i && setFocus(i)}
-          className={cn(
-            "group flex items-center gap-3 px-3 py-3 transition-colors sm:gap-4 sm:px-4",
-            keyboard && i === focus
-              ? "bg-muted/60 shadow-[inset_2px_0_0_var(--color-emerald-500)]"
-              : "hover:bg-muted/30",
-          )}
-        >
-          {!queueActions && (
-            <AppliedCheckbox checked={job.status === "applied"} label={job.title} onToggle={() => toggleApplied(job)} />
-          )}
-          <ScoreBadge score={job.score} className={cn(job.status === "applied" && "opacity-50")} />
-          <div className="min-w-0 flex-1">
-            <Link
-              href={`/jobs/${job.id}`}
-              data-row-link
-              className={cn(
-                "line-clamp-2 text-[15px] leading-snug text-foreground hover:underline underline-offset-4 sm:block sm:truncate sm:line-clamp-none",
-                job.status === "new" ? "font-semibold" : "font-normal",
-                job.status === "applied" && "text-muted-foreground line-through decoration-muted-foreground/60",
-              )}
-            >
-              {job.title}
-            </Link>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span>{job.company}</span>
-              {/* Remote US is the norm; only the exceptions are worth a chip. */}
-              {job.locClass !== "remote_us" && <LocChip locClass={job.locClass} title={job.locationText} />}
-              {isFreshMatch(job, now) && <FreshMatchChip />}
-              <span title={job.postedAt ? `Posted ${formatDateTime(job.postedAt)}` : undefined}>
-                {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
-              </span>
-              <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
-              {job.status === "queued" && <span className="text-amber-600 dark:text-amber-400">queued</span>}
-              {job.status === "applied" && (
-                <span className="text-emerald-600 dark:text-emerald-400">Applied {formatDay(job.appliedAt)}</span>
-              )}
-            </div>
-          </div>
-          {queueActions && (
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                size="sm"
-                variant="outline"
-                aria-label={`Mark ${job.title} as applied`}
-                onClick={() => void change(job, "applied")}
-              >
-                Mark applied
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={`Remove ${job.title} from the queue`}
-                onClick={() => void change(job, "seen")}
-              >
-                Remove
-              </Button>
-            </div>
-          )}
-          <a
-            href={job.applyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => job.status === "new" && void change(job, "seen")}
-            aria-label={`Open ${job.title} at ${job.company}`}
-            className="hidden rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
+      {jobs.map((job, i) => {
+        const priority = isPriorityJob(job, now);
+        const focused = keyboard && i === focus;
+        return (
+          <li
+            key={job.id}
+            ref={(el) => {
+              rows.current[i] = el;
+            }}
+            data-job-id={job.id}
+            aria-current={focused ? "true" : undefined}
+            // mousemove, not mouseenter: a row scrolled under a resting pointer by j/k mustn't steal the highlight.
+            onMouseMove={() => keyboard && focus !== i && setFocus(i)}
+            // Tabbing into a row (its checkbox, link or buttons) makes it the row the shortcuts act on.
+            onFocus={() => keyboard && focus !== i && setFocus(i)}
+            className={cn(
+              "group flex items-center gap-3 py-3 transition-colors sm:gap-4",
+              // Priority rows: a real 4px violet border (the emerald focus stripe is an inset shadow, so both show),
+              // with 4px less left padding so the content doesn't shift.
+              priority ? "border-l-4 border-l-violet-500 pl-2 pr-3 sm:pl-3 sm:pr-4" : "px-3 sm:px-4",
+              focused && "shadow-[inset_2px_0_0_var(--color-emerald-500)]",
+              priority
+                ? focused
+                  ? "bg-violet-500/15 dark:bg-violet-400/20"
+                  : "bg-violet-500/[0.07] hover:bg-violet-500/[0.12] dark:bg-violet-400/10 dark:hover:bg-violet-400/[0.16]"
+                : focused
+                  ? "bg-muted/60"
+                  : "hover:bg-muted/30",
+            )}
           >
-            <ExternalLink className="size-4" />
-          </a>
-        </li>
-      ))}
+            {!queueActions && (
+              <AppliedCheckbox checked={job.status === "applied"} label={job.title} onToggle={() => toggleApplied(job)} />
+            )}
+            <ScoreBadge score={job.score} className={cn(job.status === "applied" && "opacity-50")} />
+            <div className="min-w-0 flex-1">
+              <Link
+                href={`/jobs/${job.id}`}
+                data-row-link
+                className={cn(
+                  "line-clamp-2 text-[15px] leading-snug text-foreground hover:underline underline-offset-4 sm:block sm:truncate sm:line-clamp-none",
+                  job.status === "new" ? "font-semibold" : "font-normal",
+                  job.status === "applied" && "text-muted-foreground line-through decoration-muted-foreground/60",
+                )}
+              >
+                {job.title}
+              </Link>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span>{job.company}</span>
+                {priority ? (
+                  <PriorityChip locationText={job.locationText} />
+                ) : (
+                  <>
+                    {/* Remote US is the norm; only the exceptions are worth a chip. */}
+                    {job.locClass !== "remote_us" && <LocChip locClass={job.locClass} title={job.locationText} />}
+                    {isFreshMatch(job, now) && <FreshMatchChip />}
+                  </>
+                )}
+                <span title={job.postedAt ? `Posted ${formatDateTime(job.postedAt)}` : undefined}>
+                  {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
+                </span>
+                <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
+                {job.status === "queued" && <span className="text-amber-600 dark:text-amber-400">queued</span>}
+                {job.status === "applied" && (
+                  <span className="text-emerald-600 dark:text-emerald-400">Applied {formatDay(job.appliedAt)}</span>
+                )}
+              </div>
+            </div>
+            {queueActions && (
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Mark ${job.title} as applied`}
+                  onClick={() => void change(job, "applied")}
+                >
+                  Mark applied
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Remove ${job.title} from the queue`}
+                  onClick={() => void change(job, "seen")}
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
+            <a
+              href={job.applyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => job.status === "new" && void change(job, "seen")}
+              aria-label={`Open ${job.title} at ${job.company}`}
+              className="hidden rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
+            >
+              <ExternalLink className="size-4" />
+            </a>
+          </li>
+        );
+      })}
     </ul>
     </>
   );

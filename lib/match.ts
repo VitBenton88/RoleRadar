@@ -1,3 +1,4 @@
+import type { LocClass } from "@/lib/db/schema";
 import type { JobStatus } from "@/lib/statuses";
 
 /** Scores from here up mean "apply today" (the scoring prompt says the same). */
@@ -21,4 +22,12 @@ export function isFreshMatch(
     now - job.postedAt < FRESH_MATCH_MS &&
     ACTIONABLE.has(job.status)
   );
+}
+
+/** A fresh match in South Florida: the rarest, most valuable kind of job, worth doing first. */
+export function isPriorityJob(
+  job: { score: number | null; status: JobStatus; postedAt: number | null; locClass: LocClass },
+  now: number,
+): boolean {
+  return job.locClass === "south_florida" && isFreshMatch(job, now);
 }

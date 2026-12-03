@@ -4,11 +4,12 @@ import { Suspense } from "react";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { LocChip } from "@/components/loc-chip";
+import { PriorityChip } from "@/components/priority-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { appDb, requestNow } from "@/lib/db/app";
 import { timeAgo } from "@/lib/format";
-import { isFreshMatch } from "@/lib/match";
+import { isFreshMatch, isPriorityJob } from "@/lib/match";
 import { tidyDescription } from "@/lib/pipeline/normalize";
 import { getJob } from "@/lib/repo/jobs";
 import { cn } from "@/lib/utils";
@@ -21,17 +22,30 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
   const job = await getJob(await appDb(), id);
   if (!job) notFound();
   const now = await requestNow();
+  const priority = isPriorityJob(job, now);
 
   return (
     <article className="space-y-8">
       {job.status === "new" && <MarkSeen id={job.id} />}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <header
+        className={cn(
+          "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between",
+          priority &&
+            "rounded-lg border border-violet-500/30 border-l-4 border-l-violet-500 bg-violet-500/[0.07] p-4 dark:bg-violet-400/10",
+        )}
+      >
         <div className="space-y-2">
           <h1 className="text-2xl font-semibold tracking-tight">{job.title}</h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
             <span className="font-medium text-foreground">{job.company}</span>
-            <LocChip locClass={job.locClass} />
-            {isFreshMatch(job, now) && <FreshMatchChip />}
+            {priority ? (
+              <PriorityChip locationText={job.locationText} />
+            ) : (
+              <>
+                <LocChip locClass={job.locClass} />
+                {isFreshMatch(job, now) && <FreshMatchChip />}
+              </>
+            )}
             {[job.locationText || "Location not stated", timeAgo(job.postedAt ?? job.firstSeenAt, now)].map((part) => (
               <span key={part} className="before:mr-2 before:content-['·']">
                 {part}
