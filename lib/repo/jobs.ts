@@ -30,6 +30,8 @@ export type ListJobsOptions = {
   limit?: number;
   /** Only jobs posted (or, when undated, first seen) at or after this time. */
   postedSince?: number;
+  /** Best match first (the default), or most recently applied first (the Applied page). */
+  order?: "bestMatch" | "recentlyApplied";
 };
 
 type Incoming = NormalizedJob & { locClass: LocClass; companyId?: number | null };
@@ -109,8 +111,10 @@ const withScore = {
   salary: scores.salary,
 };
 
-/** Every list is best match first: unscored last, then most recently found, with ties broken by id so the order is stable. */
+/** Lists are best match first unless asked otherwise: unscored last, then most recently found, with ties broken by id so the order is stable. */
 const BEST_MATCH_FIRST = [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)];
+/** Newest application first (never-applied last), then best match. */
+const RECENTLY_APPLIED_FIRST = [sql`${jobs.appliedAt} IS NULL`, desc(jobs.appliedAt), ...BEST_MATCH_FIRST];
 
 /** The WHERE conditions behind listJobs and countJobs (both join scores, for minScore). */
 function jobFilters(opts: ListJobsOptions): SQL | undefined {
@@ -135,7 +139,7 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobR
     .from(jobs)
     .leftJoin(scores, eq(scores.jobId, jobs.id))
     .where(jobFilters(opts))
-    .orderBy(...BEST_MATCH_FIRST)
+    .orderBy(...(opts.order === "recentlyApplied" ? RECENTLY_APPLIED_FIRST : BEST_MATCH_FIRST))
     .limit(opts.limit ?? 500);
   return rows as JobRow[];
 }

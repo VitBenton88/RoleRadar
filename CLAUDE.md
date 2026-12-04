@@ -44,7 +44,7 @@ The pipeline runs in this order:
    - Any other failure bumps `score_failures`, and a job is skipped after 3.
    - Job text is fenced inside `<posting>` tags in `lib/llm/prompts.ts`.
 
-Job statuses are defined in `lib/statuses.ts`: `new → seen/queued/applied/dismissed`, and `closed`. The worker closes jobs that leave their company's board; you can also mark a dead posting closed (key `c`, the Queued list's "Closed" button, or the job page), which sets `closedByUser`. A job you closed never reopens from a feed. A job the worker closed reopens only when its own company board lists it again (`reopens()` in `lib/repo/jobs.ts`). Applied jobs can't be closed. "New" on the dashboard means status `new` and fresh. `listJobs` always orders best match first (unscored last); there is no sort option.
+Job statuses are defined in `lib/statuses.ts`: `new → seen/queued/applied/dismissed`, and `closed`. The worker closes jobs that leave their company's board; you can also mark a dead posting closed (key `c`, the Queued list's "Closed" button, or the job page), which sets `closedByUser`. A job you closed never reopens from a feed. A job the worker closed reopens only when its own company board lists it again (`reopens()` in `lib/repo/jobs.ts`). Applied jobs can't be closed. "New" on the dashboard means status `new` and fresh. `listJobs` orders best match first (unscored last); the Applied page passes `order: "recentlyApplied"` to sort by `appliedAt` instead. There is no user-facing sort option.
 
 Data lives outside the repo: `~/Library/Application Support/RoleRadar/` on macOS (`lib/paths.ts`, override with `ROLERADAR_DATA_DIR`). Backups go to `~/Documents/RoleRadar Backups/`. The `data/` folder in the repo holds only `seed-companies.json`.
 

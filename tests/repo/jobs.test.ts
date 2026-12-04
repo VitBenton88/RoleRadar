@@ -105,6 +105,20 @@ describe("listJobs", () => {
     expect(await countJobs(db, {})).toBe(3);
   });
 
+  it("can order by most recently applied, ahead of best match", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job({ title: "A Frontend" }), job({ title: "B Frontend" }), job({ title: "C Frontend" })], 1);
+    const byTitle = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
+    await db.insert(scores).values({ jobId: byTitle["A Frontend"], score: 95, reasons: [], redFlags: [], model: "t", createdAt: 1 });
+    await setJobStatus(db, byTitle["A Frontend"], "applied", 100);
+    await setJobStatus(db, byTitle["B Frontend"], "applied", 300);
+    await setJobStatus(db, byTitle["C Frontend"], "applied", 200);
+
+    const recent = await listJobs(db, { status: "applied", order: "recentlyApplied" });
+    expect(recent.map((j) => j.title)).toEqual(["B Frontend", "C Frontend", "A Frontend"]);
+    expect((await listJobs(db, { status: "applied" }))[0].title).toBe("A Frontend"); // the default is still best match
+  });
+
   it("postedSince keeps jobs posted (or, if undated, first seen) at or after the cutoff", async () => {
     const db = await testDb();
     await upsertJobs(db, [job({ title: "Old Frontend", postedAt: 100 })], 900);

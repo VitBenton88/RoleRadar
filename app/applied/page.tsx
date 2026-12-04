@@ -19,7 +19,7 @@ async function AppliedList({ searchParams }: { searchParams: Promise<SearchParam
   const db = await appDb();
   const now = await requestNow();
   const [jobs, total] = await Promise.all([
-    listJobs(db, { status: "applied", q, limit: 1000 }),
+    listJobs(db, { status: "applied", q, order: "recentlyApplied", limit: 1000 }),
     q ? countJobs(db, { status: "applied" }) : null,
   ]);
   const all = total ?? jobs.length;
@@ -77,7 +77,7 @@ export default function AppliedPage({ searchParams }: PageProps<"/applied">) {
         <div className="min-w-64 flex-1 space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Applied</h1>
           <p className="text-sm text-muted-foreground">
-            Every job you&apos;ve marked applied, best match first. Uncheck one to undo.
+            Every job you&apos;ve marked applied, most recent first. Uncheck one to undo.
           </p>
         </div>
         <ShortcutHint />
