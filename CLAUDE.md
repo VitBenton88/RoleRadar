@@ -81,8 +81,9 @@ Undo (Cmd/Ctrl+Z, plus a toast): `components/undo-provider.tsx`, mounted in the 
   3. For UI changes, check the page in the browser (Playwright MCP).
   4. Commit.
 - "Commit merge and push" means:
-  1. Fast-forward `main` to the branch.
-  2. Rerun `npm test`.
-  3. `git push origin main`.
-  4. Delete the branch.
+  1. Check README.md against the branch's changes (pages and UI notes, sources table, env vars, setup steps, project layout). Commit any updates on the branch first, or say that none were needed.
+  2. Fast-forward `main` to the branch.
+  3. Rerun `npm test`.
+  4. `git push origin main`.
+  5. Delete the branch.
 - Parked work: prefilled manual applications and auto-apply (Phase 5/6 in `docs/superpowers/`) are designed but not built.
