@@ -13,6 +13,8 @@ export function SourcesCard({ initialEnabled, missingKeys }: { initialEnabled: b
   const [error, setError] = useState<string | null>(null);
 
   async function toggle(next: boolean) {
+    // aria-disabled rather than disabled while saving, so keyboard focus stays on the switch.
+    if (saving) return;
     const prev = enabled;
     setEnabled(next);
     setSaving(true);
@@ -42,7 +44,9 @@ export function SourcesCard({ initialEnabled, missingKeys }: { initialEnabled: b
       <CardContent>
         <label htmlFor="gov-jobs" className="flex min-h-11 cursor-pointer items-center justify-between gap-4">
           <span className="space-y-1">
-            <span className="block text-sm font-medium">Government jobs</span>
+            <span id="gov-jobs-label" className="block text-sm font-medium">
+              Government jobs
+            </span>
             <span id="gov-jobs-desc" className="block text-sm text-muted-foreground">
               Fetch federal jobs from USAJOBS once a day.
             </span>
@@ -51,7 +55,8 @@ export function SourcesCard({ initialEnabled, missingKeys }: { initialEnabled: b
             id="gov-jobs"
             checked={enabled}
             onCheckedChange={(next) => void toggle(next)}
-            disabled={saving}
+            aria-labelledby="gov-jobs-label"
+            aria-disabled={saving}
             aria-busy={saving}
             aria-describedby="gov-jobs-desc gov-jobs-status"
           />

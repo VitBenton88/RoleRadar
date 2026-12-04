@@ -36,12 +36,11 @@ export function mergeFromServer<T extends Row>(local: T[], server: T[], touched:
 }
 
 /**
- * A job you changed this visit has had its moment (e.g. checked off as applied a few seconds ago): stop keeping it,
- * and drop its row if the server no longer lists it. Every other row stays as it is locally, since their saves
- * may not be reflected in `server` yet.
+ * A job you changed this visit has had its moment (e.g. marked applied a few seconds ago): drop its row if the
+ * server no longer lists it. Every other row stays as it is locally, since their saves may not be reflected in
+ * `server` yet. (The caller also stops keeping it in its touched set.)
  */
-export function settle<T extends Row>(local: T[], server: T[], touched: Set<number>, id: number): T[] {
-  touched.delete(id);
+export function settle<T extends Row>(local: T[], server: T[], id: number): T[] {
   return server.some((j) => j.id === id) ? local : local.filter((j) => j.id !== id);
 }
 

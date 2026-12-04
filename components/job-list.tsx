@@ -81,9 +81,19 @@ export function JobList({
     latestServer.current = server;
   }, [server]);
 
+  const stopLeaving = (id: number) =>
+    setLeaving((s) => {
+      if (!s.has(id)) return s;
+      const next = new Set(s);
+      next.delete(id);
+      return next;
+    });
+
+  /** Stop a pending removal, including one already fading (an undo or key press then must leave the row visible). */
   function cancelSettle(id: number) {
     clearTimeout(settleTimers.current.get(id));
     settleTimers.current.delete(id);
+    stopLeaving(id);
   }
 
   /** After `ms`, fade the row out and drop it if the server no longer lists it. Never while you're on that row. */
@@ -97,7 +107,9 @@ export function JobList({
         const live = rows.current.filter((r): r is HTMLLIElement => r !== null && r.isConnected);
         const at = live.findIndex((r) => r.dataset.jobId === String(id));
         const row = live[at];
-        if (row && (row.matches(":hover") || row.querySelector(":focus-visible"))) {
+        // Touch screens leave :hover on the last thing tapped, so only a real pointer's hover counts.
+        const hovered = window.matchMedia("(hover: hover)").matches && row?.matches(":hover");
+        if (row && (hovered || row.querySelector(":focus-visible"))) {
           scheduleSettle(id, SETTLE_RETRY_MS);
           return;
         }
@@ -112,12 +124,10 @@ export function JobList({
           setTimeout(() => {
             settleTimers.current.delete(id);
             if (!alive.current) return;
-            setLeaving((s) => {
-              const next = new Set(s);
-              next.delete(id);
-              return next;
-            });
-            setJobs((js) => settle(js, latestServer.current, touched.current, id));
+            stopLeaving(id);
+            touched.current.delete(id);
+            const server = latestServer.current;
+            setJobs((js) => settle(js, server, id));
             // Keep the shortcut focus on the same job (or the last one) once the row above it is gone.
             if (at >= 0) setFocus((f) => (f > at ? f - 1 : Math.max(0, Math.min(f, live.length - 2))));
           }, FADE_MS),
@@ -306,10 +316,10 @@ export function JobList({
                   {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
                 </span>
                 <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
-                {job.status === "queued" && <span className="text-amber-600 dark:text-amber-400">queued</span>}
+                {job.status === "queued" && <span className="text-amber-700 dark:text-amber-400">queued</span>}
                 {job.status === "applied" && (
                   // From sm the row's button already says "Applied", so the date line just gives the day.
-                  <span className="text-emerald-600 dark:text-emerald-400">
+                  <span className="text-emerald-700 dark:text-emerald-400">
                     <span className="sm:hidden">Applied </span>
                     <span className="hidden sm:inline">on </span>
                     {formatDay(job.appliedAt)}
@@ -394,7 +404,7 @@ export function AppliedButton({ applied, title, onToggle }: { applied: boolean; 
           "flex size-5 shrink-0 items-center justify-center rounded border transition-colors motion-reduce:transition-none sm:size-4",
           applied
             ? "border-emerald-500 bg-emerald-500 text-white"
-            : "border-muted-foreground/50 text-transparent group-hover/applied:border-emerald-500 group-hover/applied:text-emerald-500/60",
+            : "border-muted-foreground/70 text-transparent group-hover/applied:border-emerald-500 group-hover/applied:text-emerald-500/60",
         )}
       >
         <Check className="size-3.5 sm:size-3" strokeWidth={3} />

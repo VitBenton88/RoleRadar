@@ -80,7 +80,7 @@ export function AppliedToggle({
   return (
     <div className="flex items-center gap-2">
       {applied && (
-        <span className="inline-flex items-center gap-1.5 text-sm text-emerald-600 dark:text-emerald-400">
+        <span className="inline-flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400">
           <Check className="size-4" strokeWidth={3} aria-hidden /> Applied {formatDay(state.appliedAt)}
         </span>
       )}

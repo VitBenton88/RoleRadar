@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 /** The closed menu button, shown while the pathname is still loading. */
 export function MobileMenuButton() {
   return (
-    <Button variant="ghost" size="icon-sm" aria-label="Menu" aria-expanded={false} className="sm:hidden">
+    <Button variant="ghost" size="icon-lg" aria-label="Menu" aria-expanded={false} aria-disabled className="sm:hidden">
       <Menu />
     </Button>
   );
@@ -50,11 +50,20 @@ export function MobileMenu() {
   }, [open]);
 
   return (
-    <div ref={root} className="sm:hidden">
+    <div
+      ref={root}
+      className="sm:hidden"
+      // Tabbing past the last link (or anywhere outside) closes the menu, like a click outside does.
+      onBlur={(e) => {
+        // relatedTarget is null when focus goes nowhere (e.g. a click on the panel's padding): keep it open then.
+        const next = e.relatedTarget as Node | null;
+        if (open && next && !root.current?.contains(next)) setOpenOn(null);
+      }}
+    >
       <Button
         ref={button}
         variant="ghost"
-        size="icon-sm"
+        size="icon-lg"
         aria-label="Menu"
         aria-expanded={open}
         aria-controls={open ? "mobile-nav" : undefined}

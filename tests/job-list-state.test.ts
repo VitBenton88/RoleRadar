@@ -72,24 +72,18 @@ describe("mergeFromServer", () => {
 describe("settle", () => {
   const applied = (id: number) => ({ ...job(id), status: "applied", appliedAt: 5 });
 
-  it("drops a checked-off job the server no longer lists, and stops keeping it", () => {
-    const touched = new Set([2]);
-    const out = settle([job(1), applied(2), job(3)], [job(1), job(3)], touched, 2);
-    expect(ids(out)).toEqual([1, 3]);
-    expect(touched.has(2)).toBe(false);
+  it("drops a checked-off job the server no longer lists", () => {
+    expect(ids(settle([job(1), applied(2), job(3)], [job(1), job(3)], 2))).toEqual([1, 3]);
   });
 
   it("keeps the job where the server still lists it (e.g. the Applied page)", () => {
-    const touched = new Set([2]);
-    const out = settle([job(1), applied(2)], [job(1), applied(2)], touched, 2);
-    expect(ids(out)).toEqual([1, 2]);
-    expect(touched.has(2)).toBe(false);
+    const local = [job(1), applied(2)];
+    expect(settle(local, [job(1), applied(2)], 2)).toBe(local);
   });
 
   it("leaves every other row as it is locally, including ones still saving", () => {
     const local = [applied(1), applied(2), job(3)];
-    const out = settle(local, [job(2), job(3)], new Set([1, 2]), 1);
-    expect(out).toEqual([applied(2), job(3)]); // job 2's newer local status isn't overwritten by stale server data
+    expect(settle(local, [job(2), job(3)], 1)).toEqual([applied(2), job(3)]); // job 2's newer local status isn't overwritten by stale server data
   });
 });
 
