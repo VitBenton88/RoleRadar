@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getBoolSetting, GOV_JOBS_KEY, parseSettingsInput, setBoolSetting } from "@/lib/repo/settings";
+import { getBoolSetting, getGovJobs, GOV_JOBS_KEY, parseSettingsInput, setBoolSetting, setGovJobsEnabled } from "@/lib/repo/settings";
 import { testDb } from "../helpers/db";
 
 describe("bool settings", () => {
@@ -11,6 +11,17 @@ describe("bool settings", () => {
     expect(await getBoolSetting(db, GOV_JOBS_KEY, false)).toBe(true);
     await setBoolSetting(db, GOV_JOBS_KEY, false);
     expect(await getBoolSetting(db, GOV_JOBS_KEY, true)).toBe(false);
+  });
+});
+
+describe("government jobs setting", () => {
+  it("is off by default, and turning it on records when", async () => {
+    const db = await testDb();
+    expect(await getGovJobs(db)).toEqual({ enabled: false, since: null });
+    await setGovJobsEnabled(db, true, 500);
+    expect(await getGovJobs(db)).toEqual({ enabled: true, since: 500 });
+    await setGovJobsEnabled(db, false, 900); // turning it off keeps the last switch-on time
+    expect(await getGovJobs(db)).toEqual({ enabled: false, since: 500 });
   });
 });
 

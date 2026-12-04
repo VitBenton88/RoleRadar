@@ -1,3 +1,6 @@
+/** The federal jobs source (USAJOBS): what the Settings toggle turns on and off, and the federal title rule applies to. */
+export const GOV_SOURCE = "usajobs";
+
 /** Job boards run by or for government employers that aren't on a .gov domain. */
 const GOV_BOARDS = new Set(["governmentjobs.com", "jobs.myflorida.com", "usajobs.gov"]);
 

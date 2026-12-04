@@ -4,7 +4,7 @@ import { getDashboard } from "@/lib/repo/dashboard";
 import { listJobs, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { saveProfile } from "@/lib/repo/profile";
 import { recordRun } from "@/lib/repo/runs";
-import { GOV_JOBS_KEY, setBoolSetting } from "@/lib/repo/settings";
+import { GOV_JOBS_KEY, setBoolSetting, setGovJobsEnabled } from "@/lib/repo/settings";
 import { testDb } from "../helpers/db";
 
 const T = 1_000_000;
@@ -166,5 +166,14 @@ describe("getDashboard", () => {
     expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["hn"]);
     await setBoolSetting(db, GOV_JOBS_KEY, true);
     expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["hn", "usajobs"]);
+  });
+
+  it("hides a usajobs run from before government jobs were turned on, until a new run", async () => {
+    const db = await testDb();
+    await recordRun(db, { source: "usajobs", fetched: 0, kept: 0, inserted: 0, closed: 0, errors: ["no key"] }, 1, 2);
+    await setGovJobsEnabled(db, true, 10);
+    expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual([]);
+    await recordRun(db, { source: "usajobs", fetched: 3, kept: 1, inserted: 1, closed: 0, errors: [] }, 20, 21);
+    expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["usajobs"]);
   });
 });

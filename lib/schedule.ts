@@ -1,3 +1,5 @@
+import { GOV_SOURCE } from "@/lib/gov";
+
 /** Company boards are checked on this interval (minutes). */
 export const COMPANY_CHECK_MINUTES = 20;
 
@@ -23,7 +25,7 @@ export const SOURCE_SCHEDULES: { cron: string; everyMinutes: number; sources: st
   { cron: "0 * * * *", everyMinutes: 60, sources: ["remotive", "remoteok"] },
   { cron: "0 9 * * *", everyMinutes: DAILY, sources: ["hn"] },
   { cron: "0 8 * * *", everyMinutes: DAILY, sources: ["jsearch"] }, // ~5 requests/day against a 200/month free plan
-  { cron: "0 7 * * *", everyMinutes: DAILY, sources: ["usajobs"] }, // 2 requests/day; federal jobs
+  { cron: "0 7 * * *", everyMinutes: DAILY, sources: [GOV_SOURCE] }, // 2 requests/day; federal jobs
 ];
 
 const SOURCE_EVERY_MINUTES: Record<string, number> = Object.fromEntries(

@@ -70,6 +70,42 @@ describe("usajobs", () => {
     await expect(createUsajobs({ apiKey: "k", email: "" }).fetchAll(recordingFetch(() => ({ body: empty })))).rejects.toBeInstanceOf(SourceError);
   });
 
+  it("still runs the second search when the first fails, and keeps its jobs", async () => {
+    const f = recordingFetch((url) => (url.includes("RemoteIndicator") ? { body: {}, status: 401 } : { body: fixture("usajobs.json") }));
+    const err = await createUsajobs(creds).fetchAll(f).catch((e) => e);
+    expect(err).toBeInstanceOf(PartialFetchError);
+    expect((err as PartialFetchError).jobs).toHaveLength(3);
+    expect((err as PartialFetchError).jobs.every((j) => !j.remote)).toBe(true);
+  });
+
+  it("fails outright when every search fails", async () => {
+    const f = recordingFetch(() => ({ body: {}, status: 401 }));
+    const err = await createUsajobs(creds).fetchAll(f).catch((e) => e);
+    expect(err).toBeInstanceOf(SourceError);
+  });
+
+  it("pages past the 500-result limit, up to 3 pages a search", async () => {
+    const page = (n: number, all: number) => ({
+      SearchResult: {
+        SearchResultCountAll: all,
+        SearchResultItems: [{ MatchedObjectDescriptor: { PositionTitle: `Job ${n}`, PositionURI: `https://www.usajobs.gov/GetJob/ViewDetails/${all}-${n}` } }],
+      },
+    });
+    const pageOf = (url: string) => Number(new URL(url).searchParams.get("Page") ?? "1");
+    const f = recordingFetch((url) => ({ body: url.includes("RemoteIndicator") ? page(pageOf(url), 1200) : page(pageOf(url), 9000) }));
+    const jobs = await createUsajobs(creds).fetchAll(f);
+    const pages = (remote: boolean) =>
+      f.calls.filter((c) => c.url.includes("RemoteIndicator") === remote).map((c) => pageOf(c.url));
+    expect(pages(true)).toEqual([1, 2, 3]); // 1200 results = 3 pages of 500
+    expect(pages(false)).toEqual([1, 2, 3]); // 9000 would be 18 pages: capped
+    expect(jobs).toHaveLength(6);
+  });
+
+  it("treats a null response as no results", async () => {
+    const f = recordingFetch(() => ({ body: null }));
+    expect(await createUsajobs(creds).fetchAll(f)).toEqual([]);
+  });
+
   it("keeps the first search's jobs when the second fails", async () => {
     const f = recordingFetch((url) => (url.includes("RemoteIndicator") ? { body: fixture("usajobs.json") } : { body: {}, status: 401 }));
     const err = await createUsajobs(creds).fetchAll(f).catch((e) => e);

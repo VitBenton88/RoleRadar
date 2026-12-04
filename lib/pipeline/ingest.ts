@@ -1,6 +1,7 @@
 import type { Db } from "@/lib/db/client";
 import { errorMessage } from "@/lib/errors";
 import { discoverCompanies } from "@/lib/discovery";
+import { GOV_SOURCE } from "@/lib/gov";
 import { classifyJobLocation, type LocClass } from "@/lib/location";
 import { listCompanies, markCompanyChecked } from "@/lib/repo/companies";
 import { closeMissingJobs, upsertJobs } from "@/lib/repo/jobs";
@@ -35,7 +36,7 @@ function repairText(j: NormalizedJob): NormalizedJob {
 
 export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: LocClass })[] {
   return jobs.map(repairText).flatMap((j) => {
-    const relevant = j.source === "usajobs" ? isRelevantFederalTitle(j.title) : isRelevantTitle(j.title);
+    const relevant = j.source === GOV_SOURCE ? isRelevantFederalTitle(j.title) : isRelevantTitle(j.title);
     if (!relevant || !isWebUrl(j.applyUrl)) return [];
     const locClass = classifyJobLocation(j.locationText, j.remote, j.title);
     if (locClass === "reject") return [];

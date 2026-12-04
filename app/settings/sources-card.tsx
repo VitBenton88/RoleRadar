@@ -72,7 +72,7 @@ export function SourcesCard({ initialEnabled, missingKeys }: { initialEnabled: b
               </span>
             </span>
           ) : enabled ? (
-            <span className="text-muted-foreground">Runs daily at 7am and when the worker starts.</span>
+            <span className="text-muted-foreground">Runs daily at 7am. Restart the worker to fetch now.</span>
           ) : null}
         </p>
       </CardContent>

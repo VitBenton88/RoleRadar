@@ -7,7 +7,7 @@ import { workerStatus } from "./events";
 import { listJobs, type JobRow } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
-import { GOV_SOURCE, isGovJobsEnabled } from "./settings";
+import { getGovJobs, GOV_SOURCE } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
 
@@ -47,7 +47,7 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
       .where(and(visible, isNull(scores.jobId), gte(postedOrSeen, freshSince(now)))),
     db.select({ n: count() }).from(scores).where(gte(scores.createdAt, startOfToday)),
     workerStatus(db, now),
-    isGovJobsEnabled(db),
+    getGovJobs(db),
   ]);
 
   return {
@@ -56,8 +56,8 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
     queued,
     counts: { unscored: unscored.n, scoredToday: scoredToday.n },
     sourceHealth: runs
-      // A source that's turned off has a stale last run; don't flag it.
-      .filter((r) => govJobs || r.source !== GOV_SOURCE)
+      // USAJOBS while it's off, or a run from before it was turned on, says nothing about it now; don't flag it.
+      .filter((r) => r.source !== GOV_SOURCE || (govJobs.enabled && r.startedAt >= (govJobs.since ?? 0)))
       .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))
       .sort((a, b) => a.source.localeCompare(b.source)),
     needsResume: !profile?.resumeText,

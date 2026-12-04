@@ -1,4 +1,5 @@
 import { errorMessage } from "@/lib/errors";
+import { GOV_SOURCE } from "@/lib/gov";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { getJson, items, joinLocations, PartialFetchError, SourceError, str, toMs, type BoardSource, type FetchFn } from "./types";
 
@@ -8,10 +9,13 @@ const ENDPOINT = "https://data.usajobs.gov/api/search";
 export type UsajobsQuery = { label: string; params: Record<string, string>; remote: boolean };
 
 /** 2210 is the IT Management series, where federal developer jobs ("IT Specialist (APPSW)") are posted. */
-const COMMON = { JobCategoryCode: "2210", DatePosted: "14", ResultsPerPage: "500", Fields: "Full" };
+const PAGE_SIZE = 500; // the API's maximum
+const COMMON = { JobCategoryCode: "2210", DatePosted: "14", ResultsPerPage: String(PAGE_SIZE), Fields: "Full" };
+/** A search with more results than this many pages is cut short (1,500 postings is far beyond a normal 14 days). */
+const MAX_PAGES = 3;
 
 /**
- * One request each, once a day. The API documents no remote flag on results, so a posting found by the
+ * One request each (more if a search has over 500 results), once a day. The API documents no remote flag on results, so a posting found by the
  * RemoteIndicator search is marked remote; the radius around Miami covers Broward and Palm Beach.
  */
 export const USAJOBS_QUERIES: UsajobsQuery[] = [
@@ -31,7 +35,7 @@ type Descriptor = {
   UserArea?: { Details?: { JobSummary?: unknown; MajorDuties?: unknown } | null } | null;
 };
 
-type SearchResponse = { SearchResult?: { SearchResultItems?: unknown } | null };
+type SearchResponse = { SearchResult?: { SearchResultItems?: unknown; SearchResultCountAll?: unknown } | null } | null;
 
 /** MajorDuties is documented as text but often arrives as a list. */
 const textOrLines = (v: unknown): string =>
@@ -41,7 +45,7 @@ function toJob(d: Descriptor, remote: boolean): NormalizedJob {
   const details = d.UserArea?.Details ?? {};
   const locations = items<{ LocationName?: unknown }>(d.PositionLocation).map((l) => str(l.LocationName));
   return {
-    source: "usajobs",
+    source: GOV_SOURCE,
     ats: "other",
     company: str(d.OrganizationName) || str(d.DepartmentName),
     title: str(d.PositionTitle),
@@ -66,7 +70,7 @@ export function createUsajobs({
   queries?: UsajobsQuery[];
 }): BoardSource {
   return {
-    name: "usajobs",
+    name: GOV_SOURCE,
 
     async fetchAll(fetchFn: FetchFn = fetch) {
       if (!apiKey || !email) {
@@ -75,21 +79,34 @@ export function createUsajobs({
       const headers = { "authorization-key": apiKey, "user-agent": email };
       const jobs: NormalizedJob[] = [];
       const seen = new Set<string>();
-      try {
-        for (const q of queries) {
-          const data = await getJson<SearchResponse>(`${ENDPOINT}?${new URLSearchParams(q.params)}`, "usajobs", fetchFn, headers);
-          for (const item of items<{ MatchedObjectDescriptor?: Descriptor | null }>(data.SearchResult?.SearchResultItems)) {
-            const job = toJob(item.MatchedObjectDescriptor ?? {}, q.remote);
-            // No link: nothing to apply to or dedupe by. Both searches can return the same posting;
-            // the remote search runs first, so its flag wins.
-            if (!job.applyUrl || seen.has(job.applyUrl)) continue;
-            seen.add(job.applyUrl);
-            jobs.push(job);
+      const errors: unknown[] = [];
+      const fetchPage = (q: UsajobsQuery, page: number) => {
+        const params = new URLSearchParams(q.params);
+        if (page > 1) params.set("Page", String(page));
+        return getJson<SearchResponse>(`${ENDPOINT}?${params}`, "usajobs", fetchFn, headers);
+      };
+      // Each search on its own: one failing (e.g. the remote search) mustn't cost the other's jobs.
+      for (const q of queries) {
+        try {
+          for (let page = 1, pages = 1; page <= pages; page++) {
+            const result = (await fetchPage(q, page))?.SearchResult;
+            if (page === 1) pages = Math.min(MAX_PAGES, Math.ceil(Number(result?.SearchResultCountAll) / PAGE_SIZE) || 1);
+            for (const item of items<{ MatchedObjectDescriptor?: Descriptor | null }>(result?.SearchResultItems)) {
+              const job = toJob(item.MatchedObjectDescriptor ?? {}, q.remote);
+              // No link: nothing to apply to or dedupe by. Both searches can return the same posting;
+              // the remote search runs first, so its flag wins.
+              if (!job.applyUrl || seen.has(job.applyUrl)) continue;
+              seen.add(job.applyUrl);
+              jobs.push(job);
+            }
           }
+        } catch (err) {
+          errors.push(err);
         }
-      } catch (err) {
-        if (jobs.length) throw new PartialFetchError(errorMessage(err), jobs);
-        throw err;
+      }
+      if (errors.length) {
+        if (!jobs.length) throw errors[0];
+        throw new PartialFetchError(errors.map(errorMessage).join("; "), jobs);
       }
       return jobs;
     },
