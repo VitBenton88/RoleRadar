@@ -89,6 +89,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
   - Empty sections shrink to one line, and sources only show up when one has failed or fallen behind.
 - **Live updates**: pages update on their own when the worker finds or scores jobs, with no reload. New jobs wait behind a "N new jobs · Show" bar, so the list doesn't shift while you're reading it.
 - **Undo**: every dismiss, queue, applied or closed change shows a toast with Undo, and Cmd+Z (Ctrl+Z on Windows and Linux) undoes the last 10. Opening a job, which marks it seen, isn't undoable.
+- **Fit score**: the number on each job (0–100) is how well it matches your resume, labelled **Fit** above each list on wider screens. Scores of 85+ are green.
 - **Jobs**: everything that passed the filters, best match first, with search, location, score and status filters. Shows 50 at a time, up to 300. By default it shows active jobs (new, seen and queued); choose a status to see applied, dismissed or closed ones.
 - **Job page**: the full description and score reasons, with a **Mark applied** button and a **Posting closed** button for dead postings (Reopen undoes it).
 - **Applied**: a to-do-style record of every job you've marked applied, with the date, most recently applied first. Search by title or company. Press **Applied** again to undo.

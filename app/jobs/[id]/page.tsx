@@ -81,10 +81,13 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
       ) : (
       <section aria-labelledby="fit-heading" className="rounded-lg border border-border/60 bg-card p-5 shadow-xs">
         <div className="flex items-center gap-3">
-          <ScoreBadge score={job.score} />
-          <h2 id="fit-heading" className="font-medium">
-            Fit
-          </h2>
+          <ScoreBadge score={job.score} label={false} />
+          <div>
+            <h2 id="fit-heading" className="font-medium">
+              Fit score
+            </h2>
+            <p className="text-xs text-muted-foreground">How well this job matches your resume, 0–100.</p>
+          </div>
           {job.salary && <span className="ml-auto font-mono text-sm text-muted-foreground">{job.salary}</span>}
         </div>
         {job.reasons && job.reasons.length > 0 && (

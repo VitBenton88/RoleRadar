@@ -8,7 +8,7 @@ import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { GovChip } from "@/components/gov-chip";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
-import { ScoreBadge } from "@/components/score-badge";
+import { SCORE_COL, ScoreBadge } from "@/components/score-badge";
 import { useIsMac, useUndo } from "@/components/undo-provider";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
@@ -255,6 +255,20 @@ export function JobList({
       </p>
     )}
     <ul className="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60 bg-card shadow-xs">
+      {/* Column labels (desktop only). Hidden from screen readers: each badge says "Fit score N out of 100" itself.
+          Same padding and gap as the rows (a priority row's border + padding adds up to the same), so "Fit" sits
+          over the badges. Outside the jobs.map, so row indexes and refs are unaffected. */}
+      {jobs.some((j) => j.score !== null) && (
+        <li
+          aria-hidden="true"
+          className="hidden items-center gap-3 bg-muted/30 px-3 py-1.5 text-[11px] font-medium text-muted-foreground sm:flex sm:gap-4 sm:px-4"
+        >
+          <span title="How well the job matches your resume, 0 to 100" className={cn(SCORE_COL, "shrink-0 text-center")}>
+            Fit
+          </span>
+          <span className="min-w-0 flex-1">Job</span>
+        </li>
+      )}
       {jobs.map((job, i) => {
         const priority = isPriorityJob(job, now);
         const focused = keyboard && i === focus;
