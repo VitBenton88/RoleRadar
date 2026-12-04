@@ -40,13 +40,24 @@ describe("getDashboard", () => {
     expect(d.newJobs.map((j) => j.title)).toEqual(["Old Frontend", "New Frontend"]);
   });
 
-  it("keeps a job new until it's opened or acted on, so a refresh doesn't clear the list", async () => {
+  it("keeps opened (read) jobs in New, and counts the unread ones", async () => {
     const db = await seeded();
-    expect((await getDashboard(db, T + 10)).newJobs).toHaveLength(2);
-    expect((await getDashboard(db, T + 20)).newJobs).toHaveLength(2);
+    expect((await getDashboard(db, T + 10)).unreadCount).toBe(2);
     await setJobStatus(db, await idOf(db, "Old Frontend"), "seen");
-    await setJobStatus(db, await idOf(db, "New Frontend"), "applied");
-    expect((await getDashboard(db, T + 30)).newJobs).toEqual([]);
+    const d = await getDashboard(db, T + 20);
+    expect(d.newJobs.map((j) => [j.title, j.status]).sort()).toEqual([
+      ["New Frontend", "new"],
+      ["Old Frontend", "seen"],
+    ]);
+    expect(d.unreadCount).toBe(1);
+  });
+
+  it("drops a job from New once you act on it", async () => {
+    for (const status of ["applied", "queued", "dismissed", "closed"] as const) {
+      const db = await seeded();
+      await setJobStatus(db, await idOf(db, "Old Frontend"), status);
+      expect((await getDashboard(db, T + 10)).newJobs.map((j) => j.title)).toEqual(["New Frontend"]);
+    }
   });
 
   it("leaves out unopened postings older than 14 days", async () => {

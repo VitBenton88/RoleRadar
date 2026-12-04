@@ -80,11 +80,12 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 
 - **Dashboard**:
   - The worker status line: last check, next check, jobs waiting for a score, scored today, and source health.
-  - **New**: jobs from the last 14 days you haven't opened yet, best match first. A job leaves the list when you open, mark applied, queue, dismiss or close it, so refreshing doesn't clear it.
+  - **New**: jobs from the last 14 days you haven't acted on, best match first, with a count of unread ones. Opening a job marks it read; it stays here until you mark it applied, queue, dismiss or close it.
   - **Queued to apply**, with Mark applied, Remove and Closed buttons.
   - **Top matches**: scored 85+ shown in green, 75+ listed, posted in the last 14 days.
   - A **Mark applied** button on every job (just the box on phones). Once pressed it reads **Applied**, and the job stays in the list for a few seconds (long enough to undo), then leaves lists that don't show applied jobs.
   - A **Fresh match** chip marks jobs scored 85+ and posted in the last 24 hours. Fresh matches in South Florida also get a violet edge and stand out as top priority.
+  - **Unread** (blue, with a bold title) or **Read** shows whether you've opened a job yet.
   - A **Gov** chip marks government jobs: anything from USAJOBS, or with an apply link on a .gov/.mil site, GovernmentJobs.com or Florida's People First.
   - Empty sections shrink to one line, and sources only show up when one has failed or fallen behind.
 - **Live updates**: pages update on their own when the worker finds or scores jobs, with no reload. New jobs wait behind a "N new jobs · Show" bar, so the list doesn't shift while you're reading it.

@@ -56,11 +56,14 @@ async function DashboardContent() {
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-64 flex-1">
               <h2 id="new-heading" className="text-base font-semibold">
-                New <span className="font-mono text-muted-foreground">({d.newJobs.length})</span>
+                New{" "}
+                <span className="font-mono text-muted-foreground">
+                  ({d.newJobs.length}
+                  {d.unreadCount > 0 && ` · ${d.unreadCount} unread`})
+                </span>
               </h2>
               <p className="text-xs text-pretty text-muted-foreground">
-                Posted in the last {FRESH_DAYS} days and not opened yet. Open, mark applied, queue or dismiss a
-                job to clear it.
+                Posted in the last {FRESH_DAYS} days. Mark applied, queue or dismiss a job to clear it.
               </p>
             </div>
             <ShortcutHint />

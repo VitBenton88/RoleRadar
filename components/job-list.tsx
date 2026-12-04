@@ -329,6 +329,13 @@ export function JobList({
                 <span title={job.postedAt ? `Posted ${formatDateTime(job.postedAt)}` : undefined}>
                   {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
                 </span>
+                {job.status === "new" && (
+                  <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-400">
+                    <span aria-hidden className="size-1.5 rounded-full bg-current" />
+                    Unread
+                  </span>
+                )}
+                {job.status === "seen" && <span className="text-muted-foreground">Read</span>}
                 <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
                 {job.status === "queued" && <span className="text-amber-700 dark:text-amber-400">queued</span>}
                 {job.status === "applied" && (

@@ -14,8 +14,10 @@ export const TOP_MATCH_MIN = 75;
 export type SourceHealth = { source: string; lastRunAt: number; ok: boolean; error: string | null };
 
 export type Dashboard = {
-  /** Fresh jobs you haven't opened or acted on yet (status "new"), best match first. */
+  /** Fresh jobs you haven't acted on yet, opened (read, "seen") or not (unread, "new"), best match first. */
   newJobs: JobRow[];
+  /** How many of newJobs you haven't opened. */
+  unreadCount: number;
   topMatches: JobRow[];
   /** Jobs you queued to apply to, at any age. */
   queued: JobRow[];
@@ -30,7 +32,7 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
   const visible = and(ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"]));
 
   const [newJobs, topMatches, queued, profile, runs, [unscored], [scoredToday], worker, govJobs] = await Promise.all([
-    listJobs(db, { status: "new", postedSince: freshSince(now), limit: 100 }),
+    listJobs(db, { status: ["new", "seen"], postedSince: freshSince(now), limit: 100 }),
     listJobs(db, {
       minScore: TOP_MATCH_MIN,
       status: ["new", "seen"],
@@ -52,6 +54,7 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
 
   return {
     newJobs,
+    unreadCount: newJobs.filter((j) => j.status === "new").length,
     topMatches,
     queued,
     counts: { unscored: unscored.n, scoredToday: scoredToday.n },
