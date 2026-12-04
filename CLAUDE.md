@@ -75,6 +75,7 @@ Undo (Cmd/Ctrl+Z, plus a toast): `components/undo-provider.tsx`, mounted in the 
 ## Rules for this repo
 
 - Never read, print or commit `.env.local`, the database's profile and settings rows, the resume, or the backups. Pass the same rule to any subagent.
+- When planning any change, consult the relevant subagents during or after the plan phase, before implementing. For example, use `ui-designer` for UI and copy, `nextjs-developer` or `react-specialist` for client code, and `typescript-pro` for server and data code. Fold their findings into the plan, and say which ones you're not taking.
 - Usual workflow:
   1. Work on a feature branch, writing a failing test first.
   2. Run `typecheck`, `lint` and `npm test`.
