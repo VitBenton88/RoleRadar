@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, gte, inArray, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
 import { postedOrSeen } from "@/lib/freshness";
@@ -112,7 +112,8 @@ const withScore = {
 /** Every list is best match first: unscored last, then most recently found, with ties broken by id so the order is stable. */
 const BEST_MATCH_FIRST = [sql`${scores.score} IS NULL`, desc(scores.score), desc(jobs.firstSeenAt), asc(jobs.id)];
 
-export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobRow[]> {
+/** The WHERE conditions behind listJobs and countJobs (both join scores, for minScore). */
+function jobFilters(opts: ListJobsOptions): SQL | undefined {
   const where: SQL[] = [];
   if (opts.status) where.push(inArray(jobs.status, ([] as JobStatus[]).concat(opts.status)));
   if (opts.minScore !== undefined) where.push(gte(scores.score, opts.minScore));
@@ -124,15 +125,29 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobR
     const matches = (col: SQLWrapper) => sql`${col} LIKE ${pattern} ESCAPE '\\'`;
     where.push(or(matches(jobs.title), matches(jobs.company))!);
   }
+  return where.length ? and(...where) : undefined;
+}
+
+export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobRow[]> {
   const { description: _description, ...listColumns } = getTableColumns(jobs);
   const rows = await db
     .select({ ...listColumns, ...withScore })
     .from(jobs)
     .leftJoin(scores, eq(scores.jobId, jobs.id))
-    .where(where.length ? and(...where) : undefined)
+    .where(jobFilters(opts))
     .orderBy(...BEST_MATCH_FIRST)
     .limit(opts.limit ?? 500);
   return rows as JobRow[];
+}
+
+/** How many jobs listJobs would return with these filters, ignoring its limit. */
+export async function countJobs(db: Db, opts: ListJobsOptions = {}): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(jobs)
+    .leftJoin(scores, eq(scores.jobId, jobs.id))
+    .where(jobFilters(opts));
+  return row?.n ?? 0;
 }
 
 export async function getJob(db: Db, id: number): Promise<JobWithScore | null> {

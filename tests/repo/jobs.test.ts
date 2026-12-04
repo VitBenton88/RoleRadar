@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { companies, jobs, scores, type JobStatus } from "@/lib/db/schema";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
-import { closeJob, getJob, listJobs, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
+import { closeJob, countJobs, getJob, listJobs, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { parseStatusPatch } from "@/lib/statuses";
 import { testDb } from "../helpers/db";
 
@@ -86,6 +86,23 @@ describe("listJobs", () => {
     expect((await listJobs(db, { minScore: 70 })).map((j) => j.title)).toEqual(["A Frontend"]);
     expect((await listJobs(db, { q: "b front" })).map((j) => j.title)).toEqual(["B Frontend"]);
     expect((await listJobs(db, {}))[0].score).toBe(90);
+  });
+
+  it("searches applied jobs only, and counts them with the same filters", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job({ title: "React Frontend", company: "Acme" })], 1);
+    await upsertJobs(db, [job({ title: "Vue Frontend", company: "Globex" })], 2);
+    await upsertJobs(db, [job({ title: "React UI Engineer", company: "Initech" })], 3);
+    const byTitle = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
+    await setJobStatus(db, byTitle["React Frontend"], "applied");
+    await setJobStatus(db, byTitle["Vue Frontend"], "applied");
+
+    const found = await listJobs(db, { status: "applied", q: "react" });
+    expect(found.map((j) => j.title)).toEqual(["React Frontend"]); // the other React job isn't applied
+    expect((await listJobs(db, { status: "applied", q: "globex" })).map((j) => j.title)).toEqual(["Vue Frontend"]);
+    expect(await countJobs(db, { status: "applied" })).toBe(2);
+    expect(await countJobs(db, { status: "applied", q: "react" })).toBe(found.length);
+    expect(await countJobs(db, {})).toBe(3);
   });
 
   it("postedSince keeps jobs posted (or, if undated, first seen) at or after the cutoff", async () => {

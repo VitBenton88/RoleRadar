@@ -24,15 +24,21 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
   const show = shownCount(params);
   const total = jobs.length === MAX_SHOWN ? `${MAX_SHOWN}+` : String(jobs.length);
   const value = (k: string) => (Array.isArray(params[k]) ? params[k]![0] : (params[k] as string | undefined)) ?? "";
+  const filterKeys = ["q", "loc", "minScore", "status"];
+  const filtered = filterKeys.some((k) => value(k).trim() !== "");
 
   return (
     <div className="space-y-4">
-      <form className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap" role="search">
+      {/* Keyed on the filters, so Clear or Back resets the fields too (a select ignores a new defaultValue). */}
+      <form key={filterKeys.map(value).join("\u0000")} className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap" role="search">
         <Input
           name="q"
           defaultValue={value("q")}
           placeholder="Search title or company"
           aria-label="Search"
+          enterKeyHint="search"
+          autoComplete="off"
+          spellCheck={false}
           className="col-span-2 w-full sm:w-64"
         />
         <select name="loc" defaultValue={value("loc")} aria-label="Location" className={cn(selectClass, "w-full sm:w-auto")}>
@@ -58,7 +64,14 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
         <Button type="submit" variant="outline">
           Filter
         </Button>
-        <span className="text-right font-mono text-xs text-muted-foreground sm:ml-auto">{total} jobs</span>
+        {filtered && (
+          <Link href="/jobs" className={cn(buttonVariants({ variant: "ghost" }), "justify-self-start")}>
+            Clear
+          </Link>
+        )}
+        <span className="text-right font-mono text-xs text-muted-foreground sm:ml-auto">
+          {total} {total === "1" ? "job" : "jobs"}
+        </span>
       </form>
       <JobList jobs={toListItems(jobs.slice(0, show))} now={now} keyboard empty="No jobs match these filters." />
       {jobs.length > show && (
