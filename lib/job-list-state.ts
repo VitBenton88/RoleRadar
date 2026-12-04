@@ -35,6 +35,16 @@ export function mergeFromServer<T extends Row>(local: T[], server: T[], touched:
   return out;
 }
 
+/**
+ * A job you changed this visit has had its moment (e.g. checked off as applied a few seconds ago): stop keeping it,
+ * and drop its row if the server no longer lists it. Every other row stays as it is locally, since their saves
+ * may not be reflected in `server` yet.
+ */
+export function settle<T extends Row>(local: T[], server: T[], touched: Set<number>, id: number): T[] {
+  touched.delete(id);
+  return server.some((j) => j.id === id) ? local : local.filter((j) => j.id !== id);
+}
+
 /** Whether a status change takes the row out of the list it was made in. */
 export function leavesList(status: string, queueActions: boolean): boolean {
   return status === "dismissed" || status === "closed" || (queueActions && status !== "queued");

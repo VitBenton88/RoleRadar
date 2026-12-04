@@ -83,7 +83,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
   - **New**: jobs from the last 14 days you haven't opened yet, best match first. A job leaves the list when you open, check off, queue, dismiss or close it, so refreshing doesn't clear it.
   - **Queued to apply**, with Mark applied, Remove and Closed buttons.
   - **Top matches**: scored 85+ shown in green, 75+ listed, posted in the last 14 days.
-  - A checkbox on every job to mark it applied. It stays in the list, checked off, until you reload the page.
+  - A checkbox on every job to mark it applied. It stays in the list, checked off, for a few seconds (long enough to undo), then leaves lists that don't show applied jobs.
   - A **Fresh match** chip marks jobs scored 85+ and posted in the last 24 hours. Fresh matches in South Florida also get a violet edge and stand out as top priority.
   - A **Gov** chip marks government jobs: anything from USAJOBS, or with an apply link on a .gov/.mil site, GovernmentJobs.com or Florida's People First.
   - Empty sections shrink to one line, and sources only show up when one has failed or fallen behind.

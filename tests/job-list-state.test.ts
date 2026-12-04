@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLocal, leavesList, mergeFromServer, restoreJob } from "@/lib/job-list-state";
+import { applyLocal, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
 import { canMarkClosed } from "@/lib/statuses";
 
 type J = { id: number; status: string; appliedAt: number | null; title: string };
@@ -66,6 +66,30 @@ describe("mergeFromServer", () => {
     const local = [job(1), job(2)]; // job 3 was dismissed locally, job 2 closed by the worker
     const out = mergeFromServer(local, [job(1)], new Set([3]));
     expect(ids(out)).toEqual([1]);
+  });
+});
+
+describe("settle", () => {
+  const applied = (id: number) => ({ ...job(id), status: "applied", appliedAt: 5 });
+
+  it("drops a checked-off job the server no longer lists, and stops keeping it", () => {
+    const touched = new Set([2]);
+    const out = settle([job(1), applied(2), job(3)], [job(1), job(3)], touched, 2);
+    expect(ids(out)).toEqual([1, 3]);
+    expect(touched.has(2)).toBe(false);
+  });
+
+  it("keeps the job where the server still lists it (e.g. the Applied page)", () => {
+    const touched = new Set([2]);
+    const out = settle([job(1), applied(2)], [job(1), applied(2)], touched, 2);
+    expect(ids(out)).toEqual([1, 2]);
+    expect(touched.has(2)).toBe(false);
+  });
+
+  it("leaves every other row as it is locally, including ones still saving", () => {
+    const local = [applied(1), applied(2), job(3)];
+    const out = settle(local, [job(2), job(3)], new Set([1, 2]), 1);
+    expect(out).toEqual([applied(2), job(3)]); // job 2's newer local status isn't overwritten by stale server data
   });
 });
 

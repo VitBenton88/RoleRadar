@@ -13,7 +13,7 @@ import { useIsMac, useUndo } from "@/components/undo-provider";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import type { JobListItem } from "@/lib/repo/jobs";
-import { applyLocal, leavesList, mergeFromServer, restoreJob } from "@/lib/job-list-state";
+import { applyLocal, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
 import { canMarkClosed, type PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { isGovJob } from "@/lib/gov";
@@ -25,6 +25,12 @@ import { cn } from "@/lib/utils";
 
 /** The title link of a row: where keyboard focus goes when j/k moves, so screen readers announce the job. */
 const rowLink = (row: HTMLLIElement | null | undefined) => row?.querySelector<HTMLAnchorElement>("a[data-row-link]");
+
+/** A job checked off as applied stays, checked, about as long as its undo toast shows, then leaves lists that don't show applied jobs. */
+const SETTLE_MS = 6000;
+/** While the pointer or keyboard focus is on that row, wait this long and look again. */
+const SETTLE_RETRY_MS = 1000;
+const FADE_MS = 200;
 
 export function JobList({
   jobs: initial,
@@ -55,13 +61,70 @@ export function JobList({
   const alive = useRef(false);
   /** The row undo just restored, ringed for a moment. */
   const [ringId, setRingId] = useState<number | null>(null);
+  /** Pending removals of checked-off rows, and the rows fading out right now. */
+  const settleTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
+  /** The latest server list, for timers that fire after it changed. */
+  const latestServer = useRef(initial);
 
   useEffect(() => {
     alive.current = true;
+    const timers = settleTimers.current;
     return () => {
       alive.current = false;
+      for (const t of timers.values()) clearTimeout(t);
+      timers.clear();
     };
   }, []);
+
+  useEffect(() => {
+    latestServer.current = server;
+  }, [server]);
+
+  function cancelSettle(id: number) {
+    clearTimeout(settleTimers.current.get(id));
+    settleTimers.current.delete(id);
+  }
+
+  /** After `ms`, fade the row out and drop it if the server no longer lists it. Never while you're on that row. */
+  function scheduleSettle(id: number, ms: number) {
+    cancelSettle(id);
+    settleTimers.current.set(
+      id,
+      setTimeout(() => {
+        settleTimers.current.delete(id);
+        if (!alive.current) return;
+        const live = rows.current.filter((r): r is HTMLLIElement => r !== null && r.isConnected);
+        const at = live.findIndex((r) => r.dataset.jobId === String(id));
+        const row = live[at];
+        if (row && (row.matches(":hover") || row.querySelector(":focus-visible"))) {
+          scheduleSettle(id, SETTLE_RETRY_MS);
+          return;
+        }
+        if (row && latestServer.current.some((j) => j.id === id)) {
+          // It belongs in this list (e.g. the Applied page): nothing to remove.
+          touched.current.delete(id);
+          return;
+        }
+        setLeaving((s) => new Set(s).add(id));
+        settleTimers.current.set(
+          id,
+          setTimeout(() => {
+            settleTimers.current.delete(id);
+            if (!alive.current) return;
+            setLeaving((s) => {
+              const next = new Set(s);
+              next.delete(id);
+              return next;
+            });
+            setJobs((js) => settle(js, latestServer.current, touched.current, id));
+            // Keep the shortcut focus on the same job (or the last one) once the row above it is gone.
+            if (at >= 0) setFocus((f) => (f > at ? f - 1 : Math.max(0, Math.min(f, live.length - 2))));
+          }, FADE_MS),
+        );
+      }, ms),
+    );
+  }
 
   // Fresh server data (after router.refresh or navigation) replaces the list, keeping rows you acted on.
   if (initial !== server) {
@@ -73,6 +136,7 @@ export function JobList({
   async function change(job: JobListItem, status: PatchableStatus) {
     if (saving.has(job.id)) return;
     saving.add(job.id);
+    cancelSettle(job.id);
     const leaves = leavesList(status, queueActions);
     const index = jobs.findIndex((j) => j.id === job.id);
     setError(null);
@@ -96,11 +160,13 @@ export function JobList({
         label,
         restoreLocal: () => {
           if (!alive.current) return;
+          cancelSettle(job.id);
           touched.current.add(job.id);
           setJobs((js) => restoreJob(js, job, index));
         },
       });
     }
+    if (status === "applied" && !leaves) scheduleSettle(job.id, SETTLE_MS);
     // Other lists and counts on the page (and pages you go back to) pick up the change.
     startTransition(() => router.refresh());
   }
@@ -195,7 +261,8 @@ export function JobList({
             // Tabbing into a row (its checkbox, link or buttons) makes it the row the shortcuts act on.
             onFocus={() => keyboard && focus !== i && setFocus(i)}
             className={cn(
-              "group flex items-center gap-3 py-3 transition-[color,background-color,box-shadow] sm:gap-4",
+              "group flex items-center gap-3 py-3 transition-[color,background-color,box-shadow,opacity] duration-200 motion-reduce:transition-none sm:gap-4",
+              leaving.has(job.id) && "pointer-events-none opacity-0",
               ringId === job.id && "ring-2 ring-emerald-500/50 ring-inset",
               // Priority rows: a real 4px violet border (the emerald focus stripe is an inset shadow, so both show),
               // with 4px less left padding so the content doesn't shift.
