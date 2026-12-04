@@ -59,7 +59,7 @@ async function DashboardContent() {
                 New <span className="font-mono text-muted-foreground">({d.newJobs.length})</span>
               </h2>
               <p className="text-xs text-pretty text-muted-foreground">
-                Posted in the last {FRESH_DAYS} days and not opened yet. Open, check off, queue or dismiss a
+                Posted in the last {FRESH_DAYS} days and not opened yet. Open, mark applied, queue or dismiss a
                 job to clear it.
               </p>
             </div>

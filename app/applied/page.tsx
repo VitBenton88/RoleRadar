@@ -41,7 +41,8 @@ async function AppliedList({ searchParams }: { searchParams: Promise<SearchParam
           <Button type="submit" variant="outline">
             Search
           </Button>
-          {q && (
+          {/* With no matches the empty box below offers "Clear search" instead. */}
+          {q && jobs.length > 0 && (
             <Link href="/applied" className={buttonVariants({ variant: "ghost" })}>
               Clear
             </Link>
@@ -77,7 +78,7 @@ export default function AppliedPage({ searchParams }: PageProps<"/applied">) {
         <div className="min-w-64 flex-1 space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Applied</h1>
           <p className="text-sm text-muted-foreground">
-            Every job you&apos;ve marked applied, most recent first. Press Applied on one to undo.
+            Every job you&apos;ve marked applied, most recent first. Press Applied, or ⌘Z, to undo.
           </p>
         </div>
         <ShortcutHint />

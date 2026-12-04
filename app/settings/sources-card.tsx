@@ -36,10 +36,10 @@ export function SourcesCard({ initialEnabled, missingKeys }: { initialEnabled: b
   }
 
   return (
-    <Card>
+    <Card className="max-w-2xl">
       <CardHeader>
         <CardTitle>Job sources</CardTitle>
-        <CardDescription>Optional feeds beyond the default boards.</CardDescription>
+        <CardDescription>Feeds beyond the default boards.</CardDescription>
       </CardHeader>
       <CardContent>
         <label htmlFor="gov-jobs" className="flex min-h-11 cursor-pointer items-center justify-between gap-4">

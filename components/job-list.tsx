@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 /** The title link of a row: where keyboard focus goes when j/k moves, so screen readers announce the job. */
 const rowLink = (row: HTMLLIElement | null | undefined) => row?.querySelector<HTMLAnchorElement>("a[data-row-link]");
 
-/** A job checked off as applied stays, checked, about as long as its undo toast shows, then leaves lists that don't show applied jobs. */
+/** A job marked applied stays, showing Applied, about as long as its undo toast shows, then leaves lists that don't show applied jobs. */
 const SETTLE_MS = 6000;
 /** While the pointer or keyboard focus is on that row, wait this long and look again. */
 const SETTLE_RETRY_MS = 1000;
@@ -61,7 +61,7 @@ export function JobList({
   const alive = useRef(false);
   /** The row undo just restored, ringed for a moment. */
   const [ringId, setRingId] = useState<number | null>(null);
-  /** Pending removals of checked-off rows, and the rows fading out right now. */
+  /** Pending removals of rows just marked applied, and the rows fading out right now. */
   const settleTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
   /** The latest server list, for timers that fire after it changed. */
@@ -318,12 +318,7 @@ export function JobList({
                 <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
                 {job.status === "queued" && <span className="text-amber-700 dark:text-amber-400">queued</span>}
                 {job.status === "applied" && (
-                  // From sm the row's button already says "Applied", so the date line just gives the day.
-                  <span className="text-emerald-700 dark:text-emerald-400">
-                    <span className="sm:hidden">Applied </span>
-                    <span className="hidden sm:inline">on </span>
-                    {formatDay(job.appliedAt)}
-                  </span>
+                  <span className="text-emerald-700 dark:text-emerald-400">Applied {formatDay(job.appliedAt)}</span>
                 )}
               </div>
             </div>
