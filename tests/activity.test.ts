@@ -54,7 +54,7 @@ describe("describeScore", () => {
     [{ scored: 2, failed: 3, skipped: null }, "warn", "Scored 2 jobs · 3 failed (will retry)"],
     [{ scored: 0, failed: 1, skipped: "unavailable" }, "warn", "Gemini is overloaded right now; will retry next cycle"],
     [{ scored: 3, failed: 1, skipped: "rate_limited" }, "warn", "Scored 3 jobs, then hit the rate limit; will retry next cycle"],
-    [{ scored: 0, failed: 0, skipped: "no_resume" }, "warn", "Scoring skipped: upload your resume in Settings"],
+    [{ scored: 0, failed: 0, skipped: "no_resume" }, "warn", "Scoring skipped: upload your resume in Profile"],
     [{ scored: 2, failed: 1, skipped: "daily_quota" }, "warn", "Scored 2 jobs, then every Gemini model ran out of today's free quota; resumes after midnight Pacific"],
     [{ scored: 0, failed: 1, skipped: "daily_quota" }, "warn", "Every Gemini model is out of today's free quota; scoring resumes after midnight Pacific"],
     [{ scored: 0, failed: 0, skipped: "no_llm" }, "warn", "Scoring skipped: no GEMINI_API_KEY (or set LLM_PROVIDER=ollama)"],
@@ -76,7 +76,7 @@ describe("createActivityLog", () => {
     const db = await testDb();
     let now = 0;
     const log = createActivityLog(db, () => now);
-    const warn = { kind: "score" as const, level: "warn" as const, message: "Scoring skipped: upload your resume in Settings" };
+    const warn = { kind: "score" as const, level: "warn" as const, message: "Scoring skipped: upload your resume in Profile" };
     const info = { kind: "score" as const, level: "info" as const, message: "Scored 1 job" };
 
     expect(await log(warn)).toBe(true);

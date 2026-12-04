@@ -15,7 +15,7 @@ It runs entirely on your machine. There's no hosted service and no account, and 
 **Two processes share one database:**
 
 - **Worker** (`worker/index.ts`): a long-running Node process. On a schedule it fetches jobs, filters them, stores new ones, scores them and writes an activity log. It sends a heartbeat every minute so the dashboard knows it's alive.
-- **Web app** (Next.js 16): Dashboard, Jobs, Activity and Settings pages. It only reads and updates the database, and it listens on `127.0.0.1` only.
+- **Web app** (Next.js 16): Dashboard, Jobs, Applied, Activity, Profile and Settings pages. It only reads and updates the database, and it listens on `127.0.0.1` only.
 
 **Sources:**
 
@@ -47,7 +47,7 @@ cp .env.example .env.local   # then fill in the keys below
 npm run dev:all              # web app + worker together
 ```
 
-Open http://127.0.0.1:3000, go to **Settings**, fill in your profile and upload your resume PDF. Jobs appear as each source's schedule comes round (company boards within 20 minutes), and scoring follows each run.
+Open http://127.0.0.1:3000, go to **Profile**, fill in your profile and upload your resume PDF. Jobs appear as each source's schedule comes round (company boards within 20 minutes), and scoring follows each run.
 
 To fill the list straight away, run a source once: `npm run worker -- --once remotive`. `--once all` works too, but it also runs JSearch, which spends 5 of its 200 free monthly requests.
 
@@ -146,7 +146,7 @@ The worker doesn't reload code changes, so restart it after pulling updates. Mig
 ## Project layout
 
 ```
-app/                Next.js pages and API routes (dashboard, jobs, activity, settings)
+app/                Next.js pages and API routes (dashboard, jobs, applied, activity, profile, settings)
 components/         UI components (job list, status line, badges)
 lib/sources/        One adapter per job source
 lib/pipeline/       Ingest, scoring, normalization, the worker's runner

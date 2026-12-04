@@ -35,7 +35,7 @@ async function DashboardContent() {
         <div className="space-y-2">
           {d.needsResume && (
             <Notice>
-              <Link href="/settings" className="font-medium underline underline-offset-4">
+              <Link href="/profile" className="font-medium underline underline-offset-4">
                 Upload your resume
               </Link>{" "}
               to enable scoring.

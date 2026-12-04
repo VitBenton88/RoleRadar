@@ -38,7 +38,7 @@ export function describeScore(s: Pick<ScoreResult, "scored" | "failed" | "skippe
     case "busy":
       return null;
     case "no_resume":
-      return score("warn", "Scoring skipped: upload your resume in Settings");
+      return score("warn", "Scoring skipped: upload your resume in Profile");
     case "no_llm":
       return score("warn", "Scoring skipped: no GEMINI_API_KEY (or set LLM_PROVIDER=ollama)");
     case "unavailable":

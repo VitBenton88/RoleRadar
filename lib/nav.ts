@@ -5,6 +5,7 @@ export const NAV_LINKS: { href: string; label: string }[] = [
   { href: "/jobs", label: "Jobs" },
   { href: "/applied", label: "Applied" },
   { href: "/activity", label: "Activity" },
+  { href: "/profile", label: "Profile" },
   { href: "/settings", label: "Settings" },
 ];
 

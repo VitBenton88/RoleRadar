@@ -15,6 +15,11 @@ describe("isActiveLink", () => {
     expect(active("/settings")).toEqual(["Settings"]);
   });
 
+  it("keeps Profile and Settings apart", () => {
+    expect(active("/profile")).toEqual(["Profile"]);
+    expect(active("/settings")).toEqual(["Settings"]);
+  });
+
   it("doesn't match a different path that shares a prefix", () => {
     expect(isActiveLink("/jobs", "/jobsearch")).toBe(false);
   });
