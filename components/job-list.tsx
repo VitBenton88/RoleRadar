@@ -277,9 +277,6 @@ export function JobList({
                   : "hover:bg-muted/30",
             )}
           >
-            {!queueActions && (
-              <AppliedCheckbox checked={job.status === "applied"} label={job.title} onToggle={() => toggleApplied(job)} />
-            )}
             <ScoreBadge score={job.score} className={cn(job.status === "applied" && "opacity-50")} />
             <div className="min-w-0 flex-1">
               <Link
@@ -311,7 +308,12 @@ export function JobList({
                 <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
                 {job.status === "queued" && <span className="text-amber-600 dark:text-amber-400">queued</span>}
                 {job.status === "applied" && (
-                  <span className="text-emerald-600 dark:text-emerald-400">Applied {formatDay(job.appliedAt)}</span>
+                  // From sm the row's button already says "Applied", so the date line just gives the day.
+                  <span className="text-emerald-600 dark:text-emerald-400">
+                    <span className="sm:hidden">Applied </span>
+                    <span className="hidden sm:inline">on </span>
+                    {formatDay(job.appliedAt)}
+                  </span>
                 )}
               </div>
             </div>
@@ -344,6 +346,9 @@ export function JobList({
                 </Button>
               </div>
             )}
+            {!queueActions && (
+              <AppliedButton applied={job.status === "applied"} title={job.title} onToggle={() => toggleApplied(job)} />
+            )}
             <a
               href={job.applyUrl}
               target="_blank"
@@ -362,24 +367,39 @@ export function JobList({
   );
 }
 
-export function AppliedCheckbox({ checked, label, onToggle }: { checked: boolean; label: string; onToggle: () => void }) {
+/**
+ * Marks a job applied, and unmarks it. The label carries the state ("Mark applied" / "Applied"), like the job page's
+ * toggle, so there's no checkbox role to announce it twice. On phones only the box shows.
+ */
+export function AppliedButton({ applied, title, onToggle }: { applied: boolean; title: string; onToggle: () => void }) {
   return (
     <button
       type="button"
-      role="checkbox"
-      aria-checked={checked}
-      aria-label={checked ? `Applied to ${label}. Uncheck to undo` : `Mark ${label} as applied`}
-      title={checked ? "Applied (click to undo)" : "Mark as applied (x)"}
+      aria-label={applied ? `Applied: ${title}. Activate to undo` : `Mark applied: ${title}`}
+      title={applied ? "Applied (click to undo)" : "Mark as applied (x)"}
       onClick={onToggle}
       className={cn(
-        // The box is 20px; the invisible ::after makes the tap target 40px.
-        "relative flex size-5 shrink-0 items-center justify-center rounded border transition-colors after:absolute after:-inset-2.5 after:content-['']",
-        checked
-          ? "border-emerald-500 bg-emerald-500 text-white"
-          : "border-muted-foreground/50 text-transparent hover:border-emerald-500 hover:text-emerald-500/60",
+        "group/applied relative inline-flex shrink-0 items-center gap-1.5 rounded-md text-xs font-medium transition-colors outline-none motion-reduce:transition-none",
+        "focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        // The phone-sized box gets a 40px tap target from the invisible ::after; from sm the whole pill is the target.
+        "after:absolute after:-inset-2.5 after:content-[''] sm:h-7 sm:rounded-full sm:border sm:pr-2.5 sm:pl-1.5 sm:after:-inset-x-1 sm:after:-inset-y-1.5",
+        applied
+          ? "text-emerald-700 sm:border-emerald-600/30 sm:bg-emerald-600/10 sm:hover:bg-emerald-600/15 dark:text-emerald-400 dark:sm:border-emerald-400/30 dark:sm:bg-emerald-400/10 dark:sm:hover:bg-emerald-400/15"
+          : "text-muted-foreground hover:text-foreground sm:border-border sm:hover:border-emerald-500/60 sm:hover:bg-emerald-500/5",
       )}
     >
-      <Check className="size-3.5" strokeWidth={3} />
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-5 shrink-0 items-center justify-center rounded border transition-colors motion-reduce:transition-none sm:size-4",
+          applied
+            ? "border-emerald-500 bg-emerald-500 text-white"
+            : "border-muted-foreground/50 text-transparent group-hover/applied:border-emerald-500 group-hover/applied:text-emerald-500/60",
+        )}
+      >
+        <Check className="size-3.5 sm:size-3" strokeWidth={3} />
+      </span>
+      <span className="hidden min-w-[4.75rem] text-left whitespace-nowrap sm:inline">{applied ? "Applied" : "Mark applied"}</span>
     </button>
   );
 }

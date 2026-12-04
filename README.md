@@ -83,15 +83,15 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
   - **New**: jobs from the last 14 days you haven't opened yet, best match first. A job leaves the list when you open, check off, queue, dismiss or close it, so refreshing doesn't clear it.
   - **Queued to apply**, with Mark applied, Remove and Closed buttons.
   - **Top matches**: scored 85+ shown in green, 75+ listed, posted in the last 14 days.
-  - A checkbox on every job to mark it applied. It stays in the list, checked off, for a few seconds (long enough to undo), then leaves lists that don't show applied jobs.
+  - A **Mark applied** button on every job (just the box on phones). Once pressed it reads **Applied**, and the job stays in the list for a few seconds (long enough to undo), then leaves lists that don't show applied jobs.
   - A **Fresh match** chip marks jobs scored 85+ and posted in the last 24 hours. Fresh matches in South Florida also get a violet edge and stand out as top priority.
   - A **Gov** chip marks government jobs: anything from USAJOBS, or with an apply link on a .gov/.mil site, GovernmentJobs.com or Florida's People First.
   - Empty sections shrink to one line, and sources only show up when one has failed or fallen behind.
 - **Live updates**: pages update on their own when the worker finds or scores jobs, with no reload. New jobs wait behind a "N new jobs · Show" bar, so the list doesn't shift while you're reading it.
 - **Undo**: every dismiss, queue, applied or closed change shows a toast with Undo, and Cmd+Z (Ctrl+Z on Windows and Linux) undoes the last 10. Opening a job, which marks it seen, isn't undoable.
 - **Jobs**: everything that passed the filters, best match first, with search, location, score and status filters. Shows 50 at a time, up to 300. By default it shows active jobs (new, seen and queued); choose a status to see applied, dismissed or closed ones.
-- **Job page**: the full description and score reasons, with an Applied checkbox and a **Posting closed** button for dead postings (Reopen undoes it).
-- **Applied**: a to-do-style record of every job you've checked off as applied, with the date, most recently applied first. Search by title or company. Uncheck to undo.
+- **Job page**: the full description and score reasons, with a **Mark applied** button and a **Posting closed** button for dead postings (Reopen undoes it).
+- **Applied**: a to-do-style record of every job you've marked applied, with the date, most recently applied first. Search by title or company. Press **Applied** again to undo.
 - **Activity**: what the worker did, grouped by day (runs, scoring, problems). Kept for 30 days.
 - **Profile**: your details and resume PDF, used for fit scoring. Scoring stays off until a resume is uploaded.
 - **Settings**: Job sources, with the Government jobs toggle (off by default).
