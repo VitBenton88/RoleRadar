@@ -93,6 +93,9 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 - **Job page**: the full description and score reasons, with an Applied checkbox and a **Posting closed** button for dead postings (Reopen undoes it).
 - **Applied**: a to-do-style record of every job you've checked off as applied, with the date, best match first. Uncheck to undo.
 - **Activity**: what the worker did, grouped by day (runs, scoring, problems). Kept for 30 days.
+- **Profile**: your details and resume PDF, used for fit scoring. Scoring stays off until a resume is uploaded.
+- **Settings**: Job sources, with the Government jobs toggle (off by default).
+- **On phones**, the nav links move into a menu button in the header.
 - **Keyboard** (dashboard and Jobs):
 
   | Key | Action |
