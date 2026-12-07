@@ -1,15 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { JobList, ShortcutHint } from "@/components/job-list";
+import { Pager } from "@/components/pager";
 import { SourceHealthStrip } from "@/components/source-health";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { WorkerStatusLine } from "@/components/worker-status";
 import { appDb, requestNow } from "@/lib/db/app";
 import { getLlm } from "@/lib/llm";
 import { FRESH_DAYS } from "@/lib/freshness";
-import { parsePage } from "@/lib/filters";
-import { getDashboard, NEW_PAGE_SIZE, TOP_MATCH_MIN, type Dashboard } from "@/lib/repo/dashboard";
+import { pageHref, pageWindow, parsePage } from "@/lib/paging";
+import { getDashboard, NEW_PAGE_SIZE, TOP_MATCH_MIN } from "@/lib/repo/dashboard";
 import { COMPANY_CHECK_MINUTES, needsAttention } from "@/lib/schedule";
 import { toListItems } from "@/lib/repo/jobs";
 
@@ -73,7 +73,11 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/">
           </div>
           {/* Keyed on the page, so rows touched on one page don't follow you to the next. */}
           <JobList key={d.newPage} jobs={toListItems(d.newJobs)} now={now} keyboard empty="You're all caught up." />
-          {d.newPageCount > 1 && <NewPager d={d} />}
+          <Pager
+            label="New jobs pages"
+            window={pageWindow(d.newTotal, d.newPage, NEW_PAGE_SIZE)}
+            href={(page) => pageHref("/", {}, page, "new-heading")}
+          />
         </section>
       ) : (
         <EmptyLine
@@ -123,55 +127,6 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/">
         </section>
       )}
     </div>
-  );
-}
-
-const pageHref = (page: number) => (page === 1 ? "/#new-heading" : `/?page=${page}#new-heading`);
-
-/** Previous / Next under the New list. The ends stay as disabled buttons so the row doesn't shift. */
-function NewPager({ d }: { d: Dashboard }) {
-  const { newPage: page, newPageCount: pages, newTotal: total } = d;
-  const from = (page - 1) * NEW_PAGE_SIZE + 1;
-  const to = Math.min(page * NEW_PAGE_SIZE, total);
-  const prev = (
-    <>
-      <ChevronLeft data-icon="inline-start" aria-hidden />
-      Previous
-    </>
-  );
-  const next = (
-    <>
-      Next
-      <ChevronRight data-icon="inline-end" aria-hidden />
-    </>
-  );
-  return (
-    <nav aria-label="New jobs pages" className="flex items-center justify-between gap-4">
-      {page > 1 ? (
-        <Link href={pageHref(page - 1)} className={buttonVariants({ variant: "outline" })}>
-          {prev}
-        </Link>
-      ) : (
-        <Button variant="outline" disabled>
-          {prev}
-        </Button>
-      )}
-      <p aria-live="polite" className="font-mono text-xs text-muted-foreground">
-        {from}–{to} of {total}
-        <span className="sr-only">
-          , page {page} of {pages}
-        </span>
-      </p>
-      {page < pages ? (
-        <Link href={pageHref(page + 1)} className={buttonVariants({ variant: "outline" })}>
-          {next}
-        </Link>
-      ) : (
-        <Button variant="outline" disabled>
-          {next}
-        </Button>
-      )}
-    </nav>
   );
 }
 

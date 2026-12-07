@@ -1,6 +1,7 @@
 import { and, count, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { freshSince, postedOrSeen } from "@/lib/freshness";
+import { pageWindow } from "@/lib/paging";
 import { jobs, scores } from "@/lib/db/schema";
 import { COMPANY_CHECK_MINUTES, nextTick } from "@/lib/schedule";
 import { workerStatus } from "./events";
@@ -67,14 +68,8 @@ export async function getDashboard(
   ]);
 
   // The page depends on the total, so it's fetched after the counts.
-  const newPageCount = Math.max(1, Math.ceil(newTotal / NEW_PAGE_SIZE));
-  const page = Math.min(Math.max(1, Math.floor(newPage)), newPageCount);
-  const newJobs = await listJobs(db, {
-    ...fresh,
-    status: ["new", "seen"],
-    limit: NEW_PAGE_SIZE,
-    offset: (page - 1) * NEW_PAGE_SIZE,
-  });
+  const { page, pageCount: newPageCount, offset } = pageWindow(newTotal, newPage, NEW_PAGE_SIZE);
+  const newJobs = await listJobs(db, { ...fresh, status: ["new", "seen"], limit: NEW_PAGE_SIZE, offset });
 
   return {
     newJobs,

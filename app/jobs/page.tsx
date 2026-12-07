@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { JobList, ShortcutHint } from "@/components/job-list";
+import { Pager } from "@/components/pager";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { appDb, requestNow } from "@/lib/db/app";
 import Link from "next/link";
-import { MAX_SHOWN, parseJobFilters, showMoreHref, shownCount, SHOW_STEP } from "@/lib/filters";
-import { listJobs, toListItems } from "@/lib/repo/jobs";
+import { parseJobFilters } from "@/lib/filters";
+import { LIST_PAGE_SIZE, pageHref, pageWindow, parsePage } from "@/lib/paging";
+import { countJobs, listJobs, toListItems } from "@/lib/repo/jobs";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Jobs · RoleRadar" };
@@ -20,9 +22,9 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
   const filters = parseJobFilters(params);
   const db = await appDb();
   const now = await requestNow();
-  const jobs = await listJobs(db, { ...filters, limit: MAX_SHOWN });
-  const show = shownCount(params);
-  const total = jobs.length === MAX_SHOWN ? `${MAX_SHOWN}+` : String(jobs.length);
+  // The page depends on the total, so the list waits for the count.
+  const win = pageWindow(await countJobs(db, filters), parsePage(params), LIST_PAGE_SIZE);
+  const jobs = await listJobs(db, { ...filters, limit: LIST_PAGE_SIZE, offset: win.offset });
   const value = (k: string) => (Array.isArray(params[k]) ? params[k]![0] : (params[k] as string | undefined)) ?? "";
   const filterKeys = ["q", "loc", "minScore", "status"];
   const filtered = filterKeys.some((k) => value(k).trim() !== "");
@@ -70,17 +72,12 @@ async function Results({ searchParams }: { searchParams: Promise<SearchParams> }
           </Link>
         )}
         <span className="text-right font-mono text-xs text-muted-foreground sm:ml-auto">
-          {total} {total === "1" ? "job" : "jobs"}
+          {win.total} {win.total === 1 ? "job" : "jobs"}
         </span>
       </form>
-      <JobList jobs={toListItems(jobs.slice(0, show))} now={now} keyboard empty="No jobs match these filters." />
-      {jobs.length > show && (
-        <div className="flex justify-center">
-          <Link href={showMoreHref(params, show + SHOW_STEP)} scroll={false} className={buttonVariants({ variant: "outline" })}>
-            Show {Math.min(SHOW_STEP, jobs.length - show)} more
-          </Link>
-        </div>
-      )}
+      {/* Keyed on the page, so rows touched on one page don't follow you to the next. */}
+      <JobList key={win.page} jobs={toListItems(jobs)} now={now} keyboard empty="No jobs match these filters." />
+      <Pager label="Jobs pages" window={win} href={(page) => pageHref("/jobs", params, page)} />
     </div>
   );
 }

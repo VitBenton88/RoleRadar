@@ -30,30 +30,3 @@ describe("parseJobFilters", () => {
     expect(parseJobFilters({ sort: "newest" })).not.toHaveProperty("sort");
   });
 });
-
-describe("showing jobs 50 at a time", () => {
-  it("reads ?show= as a multiple of 50 between 50 and 300", async () => {
-    const { shownCount } = await import("@/lib/filters");
-    expect(shownCount({})).toBe(50);
-    expect(shownCount({ show: "100" })).toBe(100);
-    expect(shownCount({ show: "120" })).toBe(100);
-    expect(shownCount({ show: "5000" })).toBe(300);
-    expect(shownCount({ show: "abc" })).toBe(50);
-  });
-
-  it("builds the Show more link keeping the current filters", async () => {
-    const { showMoreHref } = await import("@/lib/filters");
-    expect(showMoreHref({ q: "react", status: "all", show: "50" }, 100)).toBe("/jobs?q=react&status=all&show=100");
-    expect(showMoreHref({ tag: ["a", "b"] }, 100)).toBe("/jobs?tag=a&show=100");
-  });
-});
-
-describe("parsePage", () => {
-  it("reads ?page= as a whole number from 1, defaulting to 1", async () => {
-    const { parsePage } = await import("@/lib/filters");
-    expect(parsePage({})).toBe(1);
-    expect(parsePage({ page: "3" })).toBe(3);
-    expect(parsePage({ page: ["3", "4"] })).toBe(3);
-    for (const page of ["abc", "0", "-2", "2.5", "", "1e3"]) expect(parsePage({ page })).toBe(1);
-  });
-});
