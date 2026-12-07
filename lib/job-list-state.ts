@@ -48,3 +48,8 @@ export function settle<T extends Row>(local: T[], server: T[], id: number): T[] 
 export function leavesList(status: string, queueActions: boolean): boolean {
   return status === "dismissed" || status === "closed" || (queueActions && status !== "queued");
 }
+
+/** The row the shortcuts act on, kept inside the list after it shrank (a refresh can drop rows under the focus). */
+export function clampFocus(focus: number, length: number): number {
+  return Math.max(0, Math.min(focus, length - 1));
+}

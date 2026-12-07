@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
-import { decideUpdate, newJobsLabel, type LiveSnapshot } from "@/lib/live-state";
+import { decideUpdate, newJobsLabel, reconnectDelay, type LiveSnapshot } from "@/lib/live-state";
 
 /**
  * Listens to /api/live. Worker activity (runs, activity log) refreshes the page quietly; changes to
@@ -30,8 +30,26 @@ export function LiveUpdates() {
   }, [url]);
 
   useEffect(() => {
-    const source = new EventSource("/api/live");
-    source.onmessage = (e) => {
+    let source: EventSource | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+
+    // The browser retries a dropped connection itself, but gives up for good after an error response
+    // (e.g. while the dev server restarts), so reconnect then, backing off.
+    const connect = () => {
+      source = new EventSource("/api/live");
+      source.onopen = () => {
+        attempt = 0;
+      };
+      source.onerror = () => {
+        if (source?.readyState !== EventSource.CLOSED) return;
+        source.close();
+        retry = setTimeout(connect, reconnectDelay(attempt++));
+      };
+      source.onmessage = onMessage;
+    };
+
+    const onMessage = (e: MessageEvent<string>) => {
       let next: LiveSnapshot;
       try {
         next = JSON.parse(e.data);
@@ -51,7 +69,12 @@ export function LiveUpdates() {
         startTransition(() => router.refresh());
       }
     };
-    return () => source.close();
+
+    connect();
+    return () => {
+      clearTimeout(retry);
+      source?.close();
+    };
   }, [router]);
 
   function show() {

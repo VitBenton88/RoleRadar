@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLocal, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
+import { applyLocal, clampFocus, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
 
 type J = { id: number; status: string; appliedAt: number | null; title: string };
 const job = (id: number, status = "new", title = `Job ${id}`): J => ({ id, status, appliedAt: null, title });
@@ -100,5 +100,19 @@ describe("leavesList", () => {
     expect(leavesList("queued", true)).toBe(false);
     expect(leavesList("applied", false)).toBe(false);
     expect(leavesList("seen", false)).toBe(false);
+  });
+});
+
+describe("clampFocus", () => {
+  it("keeps a focus that is still in the list", () => {
+    expect(clampFocus(2, 5)).toBe(2);
+  });
+
+  it("moves to the last row when the list shrank below the focus", () => {
+    expect(clampFocus(7, 3)).toBe(2);
+  });
+
+  it("is 0 for an empty list", () => {
+    expect(clampFocus(4, 0)).toBe(0);
   });
 });

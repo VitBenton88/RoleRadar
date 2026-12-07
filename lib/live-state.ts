@@ -35,3 +35,8 @@ export function newJobsLabel(n: number): string {
   if (n === 0) return "Jobs updated";
   return `${n} new ${n === 1 ? "job" : "jobs"}`;
 }
+
+/** How long to wait before reconnecting to the live stream after `attempt` failed tries: 1s, doubling, at most 30s. */
+export function reconnectDelay(attempt: number): number {
+  return Math.min(1000 * 2 ** attempt, 30_000);
+}

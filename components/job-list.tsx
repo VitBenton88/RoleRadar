@@ -13,7 +13,7 @@ import { ACTION_MS, useIsMac, useUndo } from "@/components/undo-provider";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import type { JobListItem } from "@/lib/repo/jobs";
-import { applyLocal, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
+import { applyLocal, clampFocus, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
 import { canMarkClosed, type PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { isGovJob } from "@/lib/gov";
@@ -60,7 +60,9 @@ export function JobList({
   const router = useRouter();
   const [jobs, setJobs] = useState(initial);
   const [server, setServer] = useState(initial);
-  const [focus, setFocus] = useState(0);
+  const [focusState, setFocus] = useState(0);
+  /** The row the shortcuts act on; a refresh can shrink the list under it. */
+  const focus = clampFocus(focusState, jobs.length);
   const [error, setError] = useState<string | null>(null);
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   /** Jobs changed during this visit: they stay in the list even if fresh server data no longer includes them. */
@@ -77,12 +79,14 @@ export function JobList({
   const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
   /** The latest server list, for timers that fire after it changed. */
   const latestServer = useRef(initial);
+  const ringTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     alive.current = true;
     const timers = settleTimers.current;
     return () => {
       alive.current = false;
+      clearTimeout(ringTimer.current);
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();
     };
@@ -153,8 +157,10 @@ export function JobList({
     setJobs((local) => mergeFromServer(local, initial, touched.current));
   }
 
-  /** Apply a status change optimistically; undo just this job if the server didn't save it. */
-  /** `implicit`: opening a new job, which marks it read only if the server still has it as new. */
+  /**
+   * Apply a status change optimistically; undo just this job if the server didn't save it.
+   * `implicit`: opening a new job, which marks it read only if the server still has it as new.
+   */
   async function change(job: JobListItem, status: PatchableStatus, { implicit = false } = {}) {
     if (saving.has(job.id)) return;
     saving.add(job.id);
@@ -184,6 +190,7 @@ export function JobList({
           if (!alive.current) return;
           cancelSettle(job.id);
           touched.current.add(job.id);
+          setError(null);
           setJobs((js) => restoreJob(js, job, index));
         },
       });
@@ -225,7 +232,8 @@ export function JobList({
       const row = rows.current[i];
       rowLink(row)?.focus({ preventScroll: true });
       row?.scrollIntoView({ block: "nearest" });
-      setTimeout(() => setRingId((id) => (id === flash.jobId ? null : id)), RING_MS);
+      clearTimeout(ringTimer.current);
+      ringTimer.current = setTimeout(() => setRingId((id) => (id === flash.jobId ? null : id)), RING_MS);
     });
     return () => cancelAnimationFrame(frame);
   }, [undo, jobs, keyboard]);

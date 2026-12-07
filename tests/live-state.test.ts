@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareSnapshots, decideUpdate, newJobsLabel, type LiveSnapshot } from "@/lib/live-state";
+import { compareSnapshots, decideUpdate, newJobsLabel, reconnectDelay, type LiveSnapshot } from "@/lib/live-state";
 
 const snap = (over: Partial<LiveSnapshot> = {}): LiveSnapshot => ({ jobs: "j1", status: "s1", newIds: [1, 2], ...over });
 
@@ -42,5 +42,16 @@ describe("newJobsLabel", () => {
 
   it("says jobs changed when none are new (scored, closed or pruned)", () => {
     expect(newJobsLabel(0)).toBe("Jobs updated");
+  });
+});
+
+describe("reconnectDelay", () => {
+  it("starts at a second and doubles", () => {
+    expect([0, 1, 2, 3].map(reconnectDelay)).toEqual([1000, 2000, 4000, 8000]);
+  });
+
+  it("caps at 30 seconds", () => {
+    expect(reconnectDelay(5)).toBe(30_000);
+    expect(reconnectDelay(50)).toBe(30_000);
   });
 });

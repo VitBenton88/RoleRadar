@@ -137,41 +137,46 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
 export function UndoToast() {
   const { toast, closeToast, undo } = useUndo();
   const mac = useIsMac();
-  const [paused, setPaused] = useState(false);
-
-  useEffect(() => {
-    if (!toast || paused) return;
-    const t = setTimeout(closeToast, toast.ms);
-    return () => clearTimeout(t);
-  }, [toast, paused, closeToast]);
 
   return (
     <div role="status" aria-live="polite" aria-atomic="true" className="contents">
-      {toast && (
-        <div
-          key={toast.id}
-          onMouseEnter={() => setPaused(true)}
-          onMouseLeave={() => setPaused(false)}
-          onFocus={() => setPaused(true)}
-          onBlur={() => setPaused(false)}
-          className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-4 text-sm text-background shadow-xl ring-1 ring-black/10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
+      {/* Keyed per toast, so each one starts unpaused: a removed button doesn't reliably fire blur or mouseleave. */}
+      {toast && <ToastMessage key={toast.id} toast={toast} mac={mac} onClose={closeToast} onUndo={() => void undo()} />}
+    </div>
+  );
+}
+
+function ToastMessage({ toast, mac, onClose, onUndo }: { toast: Toast; mac: boolean; onClose: () => void; onUndo: () => void }) {
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    if (paused) return;
+    const t = setTimeout(onClose, toast.ms);
+    return () => clearTimeout(t);
+  }, [toast.ms, paused, onClose]);
+
+  return (
+    <div
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      className="pointer-events-auto flex max-w-full items-center gap-3 rounded-full bg-foreground py-2 pr-2 pl-4 text-sm text-background shadow-xl ring-1 ring-black/10 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2"
+    >
+      <span className="max-w-[28ch] truncate sm:max-w-[48ch]">{toast.text}</span>
+      {toast.undoable ? (
+        <button
+          type="button"
+          onClick={onUndo}
+          className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-semibold text-emerald-400 hover:bg-background/15 focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:outline-none dark:text-emerald-700 dark:focus-visible:ring-emerald-700"
         >
-          <span className="max-w-[28ch] truncate sm:max-w-[48ch]">{toast.text}</span>
-          {toast.undoable ? (
-            <button
-              type="button"
-              onClick={() => void undo()}
-              className="flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-semibold text-emerald-400 hover:bg-background/15 focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:outline-none dark:text-emerald-700 dark:focus-visible:ring-emerald-700"
-            >
-              Undo
-              <Kbd className="hidden h-auto border-b border-background/25 bg-background/10 font-normal text-background/70 sm:inline-flex">
-                {undoKeyLabel(mac)}
-              </Kbd>
-            </button>
-          ) : (
-            <span className="pr-2" />
-          )}
-        </div>
+          Undo
+          <Kbd className="hidden h-auto border-b border-background/25 bg-background/10 font-normal text-background/70 sm:inline-flex">
+            {undoKeyLabel(mac)}
+          </Kbd>
+        </button>
+      ) : (
+        <span className="pr-2" />
       )}
     </div>
   );
