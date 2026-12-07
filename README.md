@@ -132,13 +132,13 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 | `npm run db:migrate` | Apply pending migrations without starting the app |
 | `npm run db:move` | One-time: move a database from the old `data/` folder to the data folder below (stop the app first) |
 
-The worker doesn't reload code changes, so restart it after pulling updates. Migrations apply automatically on start.
+The worker doesn't reload code changes, so restart it after pulling updates. Migrations apply automatically on start, after a copy of the database is saved to the backup folder (see **Backups** below).
 
 ## Where your data lives
 
 - **Database and resume:** `~/Library/Application Support/RoleRadar/` on macOS, `data/` elsewhere. On a Mac they're kept out of the repo because Desktop and Documents are often synced by iCloud, and iCloud syncing a database while it's open can corrupt it.
-- **Backups:** every night at 3:30am (and when the worker starts, if today's is missing), a checked snapshot goes to `~/Documents/RoleRadar Backups/` as `roleradar-YYYY-MM-DD.db`, with a dated copy of your resume (`resume-YYYY-MM-DD.pdf`). The last 7 of each are kept, readable only by your user account. To restore one, stop the app and copy it over `roleradar.db`, deleting the `-wal` and `-shm` files next to it.
-- **Upkeep:** at 3am the worker prunes old activity and runs, then compacts the database's write-ahead log.
+- **Backups:** every night at 3:30am (and when the worker starts, if today's is missing), a checked snapshot goes to `~/Documents/RoleRadar Backups/` as `roleradar-YYYY-MM-DD.db`, with a dated copy of your resume (`resume-YYYY-MM-DD.pdf`). The last 7 of each are kept, readable only by your user account. Before applying new migrations, the app also saves `pre-migrate-<timestamp>-<pid>.db` there (the last 3 are kept). To restore any of them, stop the app and copy it over `roleradar.db`, deleting the `-wal` and `-shm` files next to it.
+- **Upkeep:** at 3am the worker prunes old activity and runs, compacts the database's write-ahead log and runs a quick integrity check. A problem with either shows up in the activity log.
 
 ## Limits and notes
 
