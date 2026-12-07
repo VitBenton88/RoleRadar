@@ -11,7 +11,7 @@ import { getGovJobs, GOV_SOURCE } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
 /** The New list shows this many jobs a page. */
-export const NEW_PAGE_SIZE = 20;
+export const NEW_PAGE_SIZE = 10;
 
 export type SourceHealth = { source: string; lastRunAt: number; ok: boolean; error: string | null };
 

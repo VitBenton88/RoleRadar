@@ -80,7 +80,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 
 - **Dashboard**:
   - The worker status line: last check, next check, jobs waiting for a score, scored today, and source health.
-  - **New**: jobs from the last 14 days you haven't acted on, best match first, 20 to a page (Previous / Next below the list), with a count of unread ones. Opening a job marks it read; it stays here until you mark it applied, queue, dismiss or close it.
+  - **New**: jobs from the last 14 days you haven't acted on, best match first, 10 to a page (Previous / Next below the list), with a count of unread ones. Opening a job marks it read; it stays here until you mark it applied, queue, dismiss or close it.
   - **Queued to apply**, with Mark applied, Remove and Closed buttons.
   - **Top matches**: scored 85+ shown in green, 75+ listed, posted in the last 14 days.
   - A **Mark applied** button on every job (just the box on phones). Once pressed it reads **Applied**, and the job stays in the list for a few seconds (long enough to undo), then leaves lists that don't show applied jobs.
