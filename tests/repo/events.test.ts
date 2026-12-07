@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listEvents, logEvent, pruneEvents, recordHeartbeat, workerStatus } from "@/lib/repo/events";
-import { nextTick } from "@/lib/schedule";
+import { countEvents, listEvents, logEvent, pageInfo, pruneEvents, recordHeartbeat, workerStatus } from "@/lib/repo/events";
 import { testDb } from "../helpers/db";
 
 const MIN = 60_000;
@@ -41,25 +40,6 @@ describe("workerStatus", () => {
   });
 });
 
-describe("nextTick", () => {
-  it("returns the next wall-clock multiple of the interval", () => {
-    const base = new Date(2026, 10, 30, 10, 0, 0, 0).getTime();
-    expect(nextTick(base + 5 * MIN, 20)).toBe(base + 20 * MIN);
-    expect(nextTick(base + 20 * MIN, 20)).toBe(base + 40 * MIN);
-    expect(nextTick(base + 59 * MIN, 20)).toBe(base + 60 * MIN);
-  });
-});
-
-describe("isDue", () => {
-  it("is due when never run or when the last run is older than the interval", async () => {
-    const { isDue } = await import("@/lib/schedule");
-    const H = 3_600_000;
-    expect(isDue(null, 100 * H, 20)).toBe(true);
-    expect(isDue(90 * H, 100 * H, 20)).toBe(false);
-    expect(isDue(79 * H, 100 * H, 20)).toBe(true);
-  });
-});
-
 describe("pagination", () => {
   async function dbWith(n: number) {
     const db = await testDb();
@@ -70,14 +50,12 @@ describe("pagination", () => {
   }
 
   it("pages newest first with an offset", async () => {
-    const { listEvents } = await import("@/lib/repo/events");
     const db = await dbWith(12);
     expect((await listEvents(db, { limit: 5, offset: 0 })).map((e) => e.message)).toEqual(["e12", "e11", "e10", "e9", "e8"]);
     expect((await listEvents(db, { limit: 5, offset: 10 })).map((e) => e.message)).toEqual(["e2", "e1"]);
   });
 
   it("counts all events or only problems", async () => {
-    const { countEvents } = await import("@/lib/repo/events");
     const db = await dbWith(12);
     expect(await countEvents(db)).toBe(12);
     expect(await countEvents(db, { problemsOnly: true })).toBe(2);
@@ -92,8 +70,7 @@ describe("pageInfo", () => {
     ["abc", 120, { page: 1, pages: 3, offset: 0 }],
     ["0", 120, { page: 1, pages: 3, offset: 0 }],
     ["1", 0, { page: 1, pages: 1, offset: 0 }],
-  ] as const)("page=%s of %i entries", async (raw, total, expected) => {
-    const { pageInfo } = await import("@/lib/repo/events");
+  ] as const)("page=%s of %i entries", (raw, total, expected) => {
     expect(pageInfo(raw, total, 50)).toEqual(expected);
   });
 });

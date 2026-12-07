@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { applyLocal, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
-import { canMarkClosed } from "@/lib/statuses";
 
 type J = { id: number; status: string; appliedAt: number | null; title: string };
 const job = (id: number, status = "new", title = `Job ${id}`): J => ({ id, status, appliedAt: null, title });
@@ -101,13 +100,5 @@ describe("leavesList", () => {
     expect(leavesList("queued", true)).toBe(false);
     expect(leavesList("applied", false)).toBe(false);
     expect(leavesList("seen", false)).toBe(false);
-  });
-});
-
-describe("canMarkClosed", () => {
-  it("is for jobs you haven't applied to that aren't closed yet", () => {
-    expect(["new", "seen", "queued", "dismissed"].every((s) => canMarkClosed(s as never))).toBe(true);
-    expect(canMarkClosed("applied")).toBe(false);
-    expect(canMarkClosed("closed")).toBe(false);
   });
 });

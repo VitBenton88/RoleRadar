@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { jobs, scores } from "@/lib/db/schema";
-import { createRateLimiter } from "@/lib/llm/rateLimit";
 import type { Llm } from "@/lib/llm";
 import { buildScorePrompt } from "@/lib/llm/prompts";
 import { scorePending } from "@/lib/pipeline/score";
@@ -209,56 +208,5 @@ describe("buildScorePrompt", () => {
     expect(p).toMatch(/nearshore|offshore/i);
     expect(p).toMatch(/talent marketplace/i);
     expect(p).toMatch(/no region is stated/i);
-  });
-});
-
-describe("geminiModels", () => {
-  it("defaults to a chain of Flash models, best first", async () => {
-    const { geminiModels } = await import("@/lib/llm");
-    expect(geminiModels({})).toEqual([
-      "gemini-3.8-flash",
-      "gemini-3.6-flash",
-      "gemini-3.5-flash",
-      "gemini-3.5-flash-lite",
-      "gemini-3.1-flash-lite",
-    ]);
-  });
-
-  it("puts GEMINI_MODEL first, and GEMINI_MODELS replaces the chain", async () => {
-    const { geminiModels } = await import("@/lib/llm");
-    expect(geminiModels({ GEMINI_MODEL: "gemini-3.5-flash" }).slice(0, 2)).toEqual(["gemini-3.5-flash", "gemini-3.8-flash"]);
-    expect(geminiModels({ GEMINI_MODEL: "gemini-3.5-flash" })).toHaveLength(5);
-    expect(geminiModels({ GEMINI_MODELS: " a , b,,c " })).toEqual(["a", "b", "c"]);
-  });
-});
-
-describe("geminiRpm", () => {
-  it("defaults under the free tier's 5 requests/minute and can be overridden", async () => {
-    const { geminiRpm } = await import("@/lib/llm");
-    expect(geminiRpm({})).toBe(4);
-    expect(geminiRpm({ GEMINI_RPM: "12" })).toBe(12);
-    expect(geminiRpm({ GEMINI_RPM: "nope" })).toBe(4);
-    expect(geminiRpm({ GEMINI_RPM: "0" })).toBe(4);
-  });
-});
-
-describe("createRateLimiter", () => {
-  afterEach(() => vi.useRealTimers());
-
-  it("spaces calls at least 60000/rpm ms apart", async () => {
-    vi.useFakeTimers();
-    const limit = createRateLimiter(60);
-    const start = Date.now();
-    const done: number[] = [];
-    const all = Promise.all([1, 2, 3].map(() => limit(async () => done.push(Date.now() - start))));
-    await vi.runAllTimersAsync();
-    await all;
-    expect(done).toEqual([0, 1000, 2000]);
-  });
-
-  it("keeps going after a call throws", async () => {
-    const limit = createRateLimiter(60_000);
-    await expect(limit(async () => Promise.reject(new Error("x")))).rejects.toThrow("x");
-    expect(await limit(async () => 2)).toBe(2);
   });
 });

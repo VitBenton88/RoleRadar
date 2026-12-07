@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { describeRun, describeScore } from "@/lib/activity";
+import { createActivityLog, describeRun, describeScore } from "@/lib/activity";
+import { listEvents } from "@/lib/repo/events";
+import { testDb } from "./helpers/db";
 
 const run = { source: "greenhouse", fetched: 10177, kept: 34, inserted: 2, closed: 1, errors: [] as string[] };
 
@@ -70,9 +72,6 @@ describe("describeScore", () => {
 
 describe("createActivityLog", () => {
   it("suppresses an identical warning repeated within an hour, but always logs info", async () => {
-    const { createActivityLog } = await import("@/lib/activity");
-    const { listEvents } = await import("@/lib/repo/events");
-    const { testDb } = await import("./helpers/db");
     const db = await testDb();
     let now = 0;
     const log = createActivityLog(db, () => now);

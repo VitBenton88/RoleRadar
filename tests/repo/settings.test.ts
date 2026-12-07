@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getBoolSetting,
+  getSetting,
   getSourceSettings,
   GOV_JOBS_KEY,
   isSourceEnabled,
@@ -11,6 +12,16 @@ import {
 } from "@/lib/repo/settings";
 import { SOURCE_CATALOG } from "@/lib/source-catalog";
 import { testDb } from "../helpers/db";
+
+describe("settings", () => {
+  it("round-trips and overwrites values", async () => {
+    const db = await testDb();
+    expect(await getSetting(db, "lastVisitAt")).toBeNull();
+    await setSetting(db, "lastVisitAt", "1");
+    await setSetting(db, "lastVisitAt", "2");
+    expect(await getSetting(db, "lastVisitAt")).toBe("2");
+  });
+});
 
 describe("bool settings", () => {
   it("falls back when unset and round-trips true and false", async () => {

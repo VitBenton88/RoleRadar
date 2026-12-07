@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getProfile, saveProfile } from "@/lib/repo/profile";
-import { getSetting, setSetting } from "@/lib/repo/settings";
+import { getProfile, parseProfileInput, saveProfile } from "@/lib/repo/profile";
 import { testDb } from "../helpers/db";
 
 describe("profile repo", () => {
@@ -24,30 +23,17 @@ describe("profile repo", () => {
   });
 });
 
-describe("settings repo", () => {
-  it("round-trips and overwrites values", async () => {
-    const db = await testDb();
-    expect(await getSetting(db, "lastVisitAt")).toBeNull();
-    await setSetting(db, "lastVisitAt", "1");
-    await setSetting(db, "lastVisitAt", "2");
-    expect(await getSetting(db, "lastVisitAt")).toBe("2");
-  });
-});
-
 describe("parseProfileInput", () => {
-  it("keeps known fields and drops unknown ones", async () => {
-    const { parseProfileInput } = await import("@/lib/repo/profile");
+  it("keeps known fields and drops unknown ones", () => {
     const out = parseProfileInput({ fullName: " Vit ", salaryMin: "120000", id: 9, resumeText: "x" });
     expect(out).toEqual({ fullName: "Vit", salaryMin: 120000 });
   });
 
-  it("treats an empty salary as null", async () => {
-    const { parseProfileInput } = await import("@/lib/repo/profile");
+  it("treats an empty salary as null", () => {
     expect(parseProfileInput({ salaryMin: "" })).toEqual({ salaryMin: null });
   });
 
-  it("throws on an invalid email", async () => {
-    const { parseProfileInput } = await import("@/lib/repo/profile");
+  it("throws on an invalid email", () => {
     expect(() => parseProfileInput({ email: "nope" })).toThrow();
   });
 });

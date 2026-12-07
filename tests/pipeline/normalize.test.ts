@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedupeHash, fixMojibake, htmlToBlocks, htmlToText, normalizeCompany } from "@/lib/pipeline/normalize";
+import { dedupeHash, fixMojibake, htmlToBlocks, htmlToText, normalizeCompany, tidyDescription } from "@/lib/pipeline/normalize";
 
 describe("dedupeHash", () => {
   it("ignores case, padding, whitespace and Sr./Senior", () => {
@@ -76,21 +76,18 @@ describe("fixMojibake", () => {
 });
 
 describe("tidyDescription", () => {
-  it("joins a lone bullet to its text and keeps list items together", async () => {
-    const { tidyDescription } = await import("@/lib/pipeline/normalize");
+  it("joins a lone bullet to its text and keeps list items together", () => {
     const raw = "Key Responsibilities\n•\n\nBuild UIs.\n•\n\nReview code.\n• Required Skills\n•\n\nReact.\n\n\n\nHow to Apply";
     expect(tidyDescription(raw)).toBe(
       "Key Responsibilities\n• Build UIs.\n• Review code.\n• Required Skills\n• React.\n\nHow to Apply",
     );
   });
 
-  it("handles a doubled bullet marker like \"• *\"", async () => {
-    const { tidyDescription } = await import("@/lib/pipeline/normalize");
+  it("handles a doubled bullet marker like \"• *\"", () => {
     expect(tidyDescription("Duties\n• *\n\nBuild UIs.\n• *\n\nShip.")).toBe("Duties\n• Build UIs.\n• Ship.");
   });
 
-  it("leaves ordinary paragraphs alone apart from extra blank lines", async () => {
-    const { tidyDescription } = await import("@/lib/pipeline/normalize");
+  it("leaves ordinary paragraphs alone apart from extra blank lines", () => {
     expect(tidyDescription("  First para.\r\n\r\nSecond para.  ")).toBe("First para.\n\nSecond para.");
   });
 });

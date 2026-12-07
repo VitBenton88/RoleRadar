@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quotaUsed, takeQuota } from "@/lib/repo/quota";
-import { testDb } from "./helpers/db";
+import { testDb } from "../helpers/db";
 
 describe("takeQuota", () => {
   it("allows requests up to the monthly limit, then refuses", async () => {
