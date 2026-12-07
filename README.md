@@ -126,7 +126,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 | `npm run dev:all` | Web app and worker together (Ctrl+C stops both) |
 | `npm run dev` / `npm run worker` | Each one alone |
 | `npm run worker -- --once <source\|all>` | Run one source (and scoring) once, then exit, e.g. `--once remotive` |
-| `npm test` | Vitest suite (in-memory SQLite, recorded fixtures, no network) |
+| `npm test` | Vitest suite (in-memory SQLite, recorded fixtures, jsdom for component tests, no network) |
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a migration after changing `lib/db/schema.ts` |
 | `npm run db:migrate` | Apply pending migrations without starting the app |
