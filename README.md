@@ -129,7 +129,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 | `npm test` | Vitest suite (in-memory SQLite, recorded fixtures, jsdom for component tests, no network) |
 | `npm run typecheck` / `npm run lint` | TypeScript and ESLint |
 | `npm run db:generate` | Create a migration after changing `lib/db/schema.ts` |
-| `npm run db:migrate` | Apply pending migrations without starting the app |
+| `npm run db:migrate` | Apply pending migrations without starting the app (saves a copy to the backup folder first) |
 | `npm run db:move` | One-time: move a database from the old `data/` folder to the data folder below (stop the app first) |
 
 The worker doesn't reload code changes, so restart it after pulling updates. Migrations apply automatically on start, after a copy of the database is saved to the backup folder (see **Backups** below).
