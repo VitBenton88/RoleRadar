@@ -1,5 +1,5 @@
 import { appDb } from "@/lib/db/app";
-import { closeJob, restoreJobStatus, setJobStatus } from "@/lib/repo/jobs";
+import { closeJob, markSeen, restoreJobStatus, setJobStatus } from "@/lib/repo/jobs";
 import { parseStatusPatch } from "@/lib/statuses";
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/jobs/[id]">) {
@@ -8,6 +8,12 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/jobs/[id]">) {
   const patch = parseStatusPatch(await req.json().catch(() => null));
   if ("error" in patch) return Response.json({ error: patch.error }, { status: 400 });
   const db = await appDb();
+
+  if (patch.kind === "markSeen") {
+    const result = await markSeen(db, id);
+    if (result === "missing") return Response.json({ error: "Not found" }, { status: 404 });
+    return Response.json({ id, marked: result === "marked" });
+  }
 
   if (patch.kind === "restore") {
     const result = await restoreJobStatus(db, id, patch, patch.from);

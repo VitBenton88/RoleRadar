@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -117,6 +118,13 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
       </section>
     </article>
   );
+}
+
+/** The tab shows which job this is; an unknown id falls back to the layout's default title. */
+export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Promise<Metadata> {
+  const id = Number((await params).id);
+  const job = Number.isInteger(id) ? await getJob(await appDb(), id) : null;
+  return job ? { title: `${job.title} at ${job.company}` } : {};
 }
 
 export default function JobPage({ params }: PageProps<"/jobs/[id]">) {

@@ -4,7 +4,7 @@ import { getProfile } from "@/lib/repo/profile";
 import { ProfileForm } from "./profile-form";
 import { ResumeUpload } from "./resume-upload";
 
-export const metadata = { title: "Profile · RoleRadar" };
+export const metadata = { title: "Profile" };
 
 async function ProfileContent() {
   const profile = await getProfile(await appDb());

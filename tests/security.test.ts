@@ -21,13 +21,19 @@ describe("blockedReason", () => {
 
   it("allows changes from the app's own pages and from local tools that send no Origin", () => {
     expect(blockedReason(req("POST", "127.0.0.1:3000", "http://127.0.0.1:3000"))).toBeNull();
-    expect(blockedReason(req("PATCH", "127.0.0.1:3000", "http://localhost:3000"))).toBeNull();
+    expect(blockedReason(req("PATCH", "LOCALHOST:3000", "http://localhost:3000"))).toBeNull();
     expect(blockedReason(req("PUT", "127.0.0.1:3000"))).toBeNull(); // curl
   });
 
   it("blocks changes sent from another website", () => {
     expect(blockedReason(req("POST", "127.0.0.1:3000", "https://evil.example"))).toMatch(/origin/i);
     expect(blockedReason(req("DELETE", "127.0.0.1:3000", "null"))).toMatch(/origin/i); // sandboxed iframe
+  });
+
+  it("blocks changes from another local app, which shares the host name but not the port", () => {
+    expect(blockedReason(req("PUT", "127.0.0.1:3000", "http://localhost:5173"))).toMatch(/origin/i);
+    expect(blockedReason(req("POST", "127.0.0.1:3000", "http://127.0.0.1:5173"))).toMatch(/origin/i);
+    expect(blockedReason(req("PATCH", "127.0.0.1:3000", "http://localhost:3000"))).toMatch(/origin/i);
   });
 
   it("lets cross-site reads through to the host check only (browsers can't read the response anyway)", () => {

@@ -180,6 +180,20 @@ export async function setJobStatus(db: Db, id: number, status: JobStatus, now: n
 }
 
 /**
+ * Opening a job marks it read, but only while it is still `new`: the page that asked may be stale,
+ * and an applied, queued or closed job must not be pulled back to seen (or lose its applied date).
+ */
+export async function markSeen(db: Db, id: number): Promise<"marked" | "unchanged" | "missing"> {
+  const res = await db
+    .update(jobs)
+    .set({ status: "seen" })
+    .where(and(eq(jobs.id, id), eq(jobs.status, "new")));
+  if (res.rowsAffected > 0) return "marked";
+  const [row] = await db.select({ id: jobs.id }).from(jobs).where(eq(jobs.id, id));
+  return row ? "unchanged" : "missing";
+}
+
+/**
  * Undo: put a job back to an earlier status and applied date, but only if it is still `from`
  * (the status the undone action set). If the worker or another tab changed it since, nothing is overwritten.
  */

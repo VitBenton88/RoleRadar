@@ -15,7 +15,7 @@ import { jobViewHref, parseJobView } from "@/lib/job-views";
 import { AppliedResults } from "./applied-results";
 import { JobViewTabs } from "./view-tabs";
 
-export const metadata = { title: "Jobs · RoleRadar" };
+export const metadata = { title: "Jobs" };
 
 const selectClass =
   "h-8 rounded-lg border border-input bg-transparent px-2 text-sm dark:bg-input/30 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";

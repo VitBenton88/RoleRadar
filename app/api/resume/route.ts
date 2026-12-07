@@ -16,7 +16,13 @@ export async function POST(req: Request) {
   const buf = new Uint8Array(await file.arrayBuffer());
   if (!isPdf(buf)) return Response.json({ error: "File is not a PDF" }, { status: 400 });
 
-  const resumeText = await extractResumeText(buf);
+  let resumeText: string;
+  try {
+    resumeText = await extractResumeText(buf);
+  } catch {
+    // Corrupt, encrypted or truncated: say so instead of failing with a bare 500.
+    return Response.json({ error: "Couldn't read that PDF. Try exporting it again." }, { status: 422 });
+  }
   const resumePath = resumeFile();
   await mkdir(path.dirname(resumePath), { recursive: true });
   await writeFile(resumePath, buf);

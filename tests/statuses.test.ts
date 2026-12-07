@@ -34,6 +34,13 @@ describe("parseStatusPatch", () => {
     expect(parseStatusPatch({ restore: { status: "seen", appliedAt: 5000 }, from: "applied" })).toHaveProperty("error");
   });
 
+  it("accepts the open-a-job mark-seen on its own, and nothing mixed with it", () => {
+    expect(parseStatusPatch({ markSeen: true })).toEqual({ kind: "markSeen" });
+    expect(parseStatusPatch({ markSeen: false })).toHaveProperty("error");
+    expect(parseStatusPatch({ markSeen: true, status: "applied" })).toHaveProperty("error");
+    expect(parseStatusPatch({ markSeen: true, restore: { status: "new", appliedAt: null }, from: "seen" })).toHaveProperty("error");
+  });
+
   it("rejects a bad from status or body", () => {
     expect(parseStatusPatch({ restore: { status: "new", appliedAt: null }, from: "new" })).toHaveProperty("error");
     expect(parseStatusPatch(null)).toHaveProperty("error");

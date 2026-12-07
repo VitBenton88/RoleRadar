@@ -11,7 +11,7 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "RoleRadar",
+  title: { default: "RoleRadar", template: "%s · RoleRadar" },
   description: "Find matching roles early: remote US or South Florida.",
 };
 

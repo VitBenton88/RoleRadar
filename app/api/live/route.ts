@@ -35,6 +35,7 @@ export async function GET(req: Request) {
 
       let version = await dataVersion(db);
       let last = JSON.stringify(await liveSnapshot(db));
+      if (req.signal.aborted) return stop(); // left while we read the first snapshot: don't start polling
       send(`data: ${last}\n\n`);
 
       let sinceKeepalive = 0;

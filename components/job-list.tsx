@@ -17,7 +17,7 @@ import { applyLocal, leavesList, mergeFromServer, restoreJob, settle } from "@/l
 import { canMarkClosed, type PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { isGovJob } from "@/lib/gov";
-import { patchStatus } from "@/lib/job-status-client";
+import { markSeen, patchStatus } from "@/lib/job-status-client";
 import { isTyping, shortcutGroups } from "@/lib/keyboard";
 import { isFreshMatch, isPriorityJob } from "@/lib/match";
 import { undoLabel } from "@/lib/undo";
@@ -154,7 +154,8 @@ export function JobList({
   }
 
   /** Apply a status change optimistically; undo just this job if the server didn't save it. */
-  async function change(job: JobListItem, status: PatchableStatus) {
+  /** `implicit`: opening a new job, which marks it read only if the server still has it as new. */
+  async function change(job: JobListItem, status: PatchableStatus, { implicit = false } = {}) {
     if (saving.has(job.id)) return;
     saving.add(job.id);
     cancelSettle(job.id);
@@ -164,7 +165,7 @@ export function JobList({
     touched.current.add(job.id);
     setJobs((js) => applyLocal(js, job.id, status, { leaves, now: Date.now() }));
     if (leaves) setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
-    const ok = await patchStatus(job.id, status);
+    const ok = implicit ? await markSeen(job.id) : await patchStatus(job.id, status);
     saving.delete(job.id);
     if (!ok) {
       setJobs((js) => restoreJob(js, job, index));
@@ -196,7 +197,7 @@ export function JobList({
     window.open(job.applyUrl, "_blank", "noopener,noreferrer");
     // Opening only moves a job forward: never un-queue or un-apply it.
     const movesForward = status === "queued" ? job.status !== "applied" && job.status !== "queued" : job.status === "new";
-    if (movesForward) void change(job, status);
+    if (movesForward) void change(job, status, { implicit: status === "seen" });
   }
 
   function toggleApplied(job: JobListItem) {
@@ -336,7 +337,7 @@ export function JobList({
               href={job.applyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => job.status === "new" && void change(job, "seen")}
+              onClick={() => job.status === "new" && void change(job, "seen", { implicit: true })}
               aria-label={`Open ${job.title} at ${job.company}`}
               className="hidden rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
             >

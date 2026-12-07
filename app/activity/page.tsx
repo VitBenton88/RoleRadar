@@ -7,7 +7,7 @@ import { dayLabel } from "@/lib/format";
 import { countEvents, EVENT_RETENTION_DAYS, listEvents, pageInfo } from "@/lib/repo/events";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Activity · RoleRadar" };
+export const metadata = { title: "Activity" };
 
 const PAGE_SIZE = 20;
 

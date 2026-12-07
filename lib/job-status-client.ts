@@ -17,6 +17,11 @@ export async function patchStatus(id: number, status: PatchableStatus): Promise<
   return (await patch(id, { status }))?.ok ?? false;
 }
 
+/** Opening a job: mark it read if it is still new (the server leaves it alone otherwise). False if not saved. */
+export async function markSeen(id: number): Promise<boolean> {
+  return (await patch(id, { markSeen: true }))?.ok ?? false;
+}
+
 /**
  * Undo: put a job back to `prev` if it is still `from`. "conflict" means it changed since (or is gone),
  * so the undo no longer applies; "failed" means it didn't reach the server and can be retried.

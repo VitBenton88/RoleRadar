@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { companies, jobs, scores, type JobStatus } from "@/lib/db/schema";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
-import { closeJob, countJobs, getJob, listJobs, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
+import { closeJob, countJobs, getJob, listJobs, markSeen, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { testDb } from "../helpers/db";
 
 function job(over: Partial<NormalizedJob> = {}): NormalizedJob & { locClass: "remote_us" } {
@@ -183,6 +183,37 @@ describe("listJobs payload and search", () => {
     ]);
     expect((await listJobs(db, { q: "node_js" })).map((j) => j.title)).toEqual(["Node_JS Frontend"]);
     expect((await listJobs(db, { q: "100%" })).map((j) => j.title)).toEqual(["Frontend 100% Remote"]);
+  });
+});
+
+describe("markSeen (opening a job)", () => {
+  async function oneJob() {
+    const db = await testDb();
+    await upsertJobs(db, [job()], 1000);
+    const [{ id }] = await listJobs(db, {});
+    return { db, id };
+  }
+
+  it("marks a new job seen", async () => {
+    const { db, id } = await oneJob();
+    expect(await markSeen(db, id)).toBe("marked");
+    expect((await getJob(db, id))?.status).toBe("seen");
+  });
+
+  it("leaves a job that moved on since (e.g. in another tab) exactly as it is", async () => {
+    const { db, id } = await oneJob();
+    await setJobStatus(db, id, "applied", 5000);
+    expect(await markSeen(db, id)).toBe("unchanged");
+    expect(await getJob(db, id)).toMatchObject({ status: "applied", appliedAt: 5000 });
+
+    await setJobStatus(db, id, "closed");
+    expect(await markSeen(db, id)).toBe("unchanged");
+    expect((await getJob(db, id))?.status).toBe("closed");
+  });
+
+  it("reports a job that doesn't exist", async () => {
+    const { db } = await oneJob();
+    expect(await markSeen(db, 9999)).toBe("missing");
   });
 });
 

@@ -4,7 +4,7 @@ import { getSourceSettings } from "@/lib/repo/settings";
 import { SOURCE_CATALOG } from "@/lib/source-catalog";
 import { SourcesCard } from "./sources-card";
 
-export const metadata = { title: "Settings · RoleRadar" };
+export const metadata = { title: "Settings" };
 
 async function SettingsContent() {
   const all = await getSourceSettings(await appDb());

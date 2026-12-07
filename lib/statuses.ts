@@ -24,16 +24,23 @@ const isRestorableStatus = (v: unknown): v is RestorableStatus =>
 
 export type StatusPatch =
   | { kind: "set"; status: PatchableStatus }
+  | { kind: "markSeen" }
   | { kind: "restore"; status: RestorableStatus; appliedAt: number | null; from: PatchableStatus }
   | { error: string };
 
 /**
  * A PATCH /api/jobs/[id] body: either `{status}` (a normal change) or, for undo,
- * `{restore: {status, appliedAt}, from}`: put the job back exactly as it was, if it is still `from`.
+ * `{restore: {status, appliedAt}, from}`: put the job back exactly as it was, if it is still `from`,
+ * or `{markSeen: true}`: opening the job marks it read, if it is still new.
  */
 export function parseStatusPatch(body: unknown): StatusPatch {
   if (typeof body !== "object" || body === null) return { error: "Body must be a JSON object" };
   const b = body as Record<string, unknown>;
+  if (b.markSeen !== undefined) {
+    return b.markSeen === true && b.status === undefined && b.restore === undefined
+      ? { kind: "markSeen" }
+      : { error: "markSeen must be true and sent on its own" };
+  }
   if (b.restore === undefined) {
     return isPatchableStatus(b.status)
       ? { kind: "set", status: b.status }
