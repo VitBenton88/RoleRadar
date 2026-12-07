@@ -11,7 +11,7 @@ RoleRadar is a local, single-user job finder. Its search criteria are deliberate
 ```bash
 npm run dev:all                      # web (127.0.0.1:3000) + worker together
 npm run worker -- --once <source|all> # one ingest + scoring pass, then exit (e.g. --once remotive)
-npm test                             # full Vitest suite (in-memory SQLite, recorded fixtures, no network)
+npm test                             # full Vitest suite (in-memory SQLite, recorded fixtures, jsdom for component tests, no network)
 npx vitest run tests/repo/jobs.test.ts        # one file
 npx vitest run tests/repo/jobs.test.ts -t "postedSince"   # one test by name
 npm run typecheck && npm run lint
@@ -67,6 +67,7 @@ Undo (Cmd/Ctrl+Z, plus a toast): `components/undo-provider.tsx`, mounted in the 
 
 - `lib/db/schema.ts` must use **relative imports** (e.g. `../statuses`), because drizzle-kit can't resolve `@/`.
 - Scratch scripts that use top-level await must be `.mts` when run with tsx.
+- Component tests live in `tests/components/*.test.tsx`. Each file starts with `// @vitest-environment jsdom` (the default is node), mocks `next/navigation` (and `next/link`, `@/lib/job-status-client` as needed), and calls `cleanup()` in `afterEach`, since Vitest globals are off. jsdom has no `scrollIntoView` or `EventSource`: stub them.
 - Running `sqlite3` against a database path that doesn't exist creates an empty file. Point it at the Application Support database, and don't use `-readonly` (WAL mode).
 - The repo is on the iCloud-synced Desktop, so `* 2.*` duplicate files can appear. They're gitignored and safe to delete once you've checked that the original exists.
 - The project doesn't use Prettier. Don't reformat files.
