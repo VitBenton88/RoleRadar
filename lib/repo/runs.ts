@@ -1,6 +1,7 @@
 import { and, eq, lt, max } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { runs, type Run } from "@/lib/db/schema";
+import { DAY_MS } from "@/lib/freshness";
 
 export type RunResult = {
   source: string;
@@ -53,6 +54,6 @@ export async function latestRuns(db: Db): Promise<Run[]> {
 }
 
 export async function pruneRuns(db: Db, now: number = Date.now()): Promise<number> {
-  const res = await db.delete(runs).where(lt(runs.startedAt, now - RUN_RETENTION_DAYS * 86_400_000));
+  const res = await db.delete(runs).where(lt(runs.startedAt, now - RUN_RETENTION_DAYS * DAY_MS));
   return res.rowsAffected;
 }

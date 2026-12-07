@@ -3,7 +3,7 @@ import { jobs } from "@/lib/db/schema";
 
 /** Postings older than this are left out of Top matches and never scored. */
 export const FRESH_DAYS = 14;
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 export const freshSince = (now: number) => now - FRESH_DAYS * DAY_MS;
 

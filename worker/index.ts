@@ -9,7 +9,7 @@ import type { RunResult } from "@/lib/repo/runs";
 import { createRunner } from "@/lib/pipeline/runner";
 import { scorePending } from "@/lib/pipeline/score";
 import { seedCompanies, type SeedCompany } from "@/lib/repo/companies";
-import { pruneEvents, recordHeartbeat } from "@/lib/repo/events";
+import { EVENT_RETENTION_DAYS, pruneEvents, recordHeartbeat } from "@/lib/repo/events";
 import { latestRuns, pruneRuns, RUN_RETENTION_DAYS } from "@/lib/repo/runs";
 import { getSourceSettings, isSourceEnabled } from "@/lib/repo/settings";
 import { isDue, SOURCE_SCHEDULES } from "@/lib/schedule";
@@ -112,7 +112,7 @@ async function main() {
 
   const prune = async () => {
     const removed = await pruneEvents(db).catch(() => 0);
-    if (removed) log(`pruned ${removed} activity entries older than 30 days`);
+    if (removed) log(`pruned ${removed} activity entries older than ${EVENT_RETENTION_DAYS} days`);
     const oldRuns = await pruneRuns(db).catch(() => 0);
     if (oldRuns) log(`pruned ${oldRuns} source runs older than ${RUN_RETENTION_DAYS} days`);
     await maintainDb(db).catch((err) => log("database maintenance failed:", err));

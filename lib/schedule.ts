@@ -17,15 +17,15 @@ export function isDue(lastRunAt: number | null, now: number, hours: number): boo
   return lastRunAt === null || now - lastRunAt >= hours * 3_600_000;
 }
 
-const DAILY = 24 * 60;
+const DAILY_MINUTES = 24 * 60;
 
 /** When the worker runs each source. `everyMinutes` is how often that cron fires, for spotting stale sources. */
 export const SOURCE_SCHEDULES: { cron: string; everyMinutes: number; sources: string[] }[] = [
   { cron: `*/${COMPANY_CHECK_MINUTES} * * * *`, everyMinutes: COMPANY_CHECK_MINUTES, sources: ["greenhouse", "lever", "ashby", "workable"] },
   { cron: "0 * * * *", everyMinutes: 60, sources: ["remotive", "remoteok"] },
-  { cron: "0 9 * * *", everyMinutes: DAILY, sources: ["hn"] },
-  { cron: "0 8 * * *", everyMinutes: DAILY, sources: ["jsearch"] }, // ~5 requests/day against a 200/month free plan
-  { cron: "0 7 * * *", everyMinutes: DAILY, sources: [GOV_SOURCE] }, // 2 requests/day; federal jobs
+  { cron: "0 9 * * *", everyMinutes: DAILY_MINUTES, sources: ["hn"] },
+  { cron: "0 8 * * *", everyMinutes: DAILY_MINUTES, sources: ["jsearch"] }, // ~5 requests/day against a 200/month free plan
+  { cron: "0 7 * * *", everyMinutes: DAILY_MINUTES, sources: [GOV_SOURCE] }, // 2 requests/day; federal jobs
 ];
 
 const SOURCE_EVERY_MINUTES: Record<string, number> = Object.fromEntries(
@@ -34,6 +34,6 @@ const SOURCE_EVERY_MINUTES: Record<string, number> = Object.fromEntries(
 
 /** A source is worth showing on the dashboard when its last run failed or it has missed two of its runs. */
 export function needsAttention(s: { source: string; lastRunAt: number; ok: boolean }, now: number): boolean {
-  const every = SOURCE_EVERY_MINUTES[s.source] ?? DAILY;
+  const every = SOURCE_EVERY_MINUTES[s.source] ?? DAILY_MINUTES;
   return !s.ok || now - s.lastRunAt > 2 * every * 60_000;
 }

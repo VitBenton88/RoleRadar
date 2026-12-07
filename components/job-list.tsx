@@ -9,7 +9,7 @@ import { GovChip } from "@/components/gov-chip";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
 import { SCORE_COL, ScoreBadge } from "@/components/score-badge";
-import { useIsMac, useUndo } from "@/components/undo-provider";
+import { ACTION_MS, useIsMac, useUndo } from "@/components/undo-provider";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import type { JobListItem } from "@/lib/repo/jobs";
@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 const rowLink = (row: HTMLLIElement | null | undefined) => row?.querySelector<HTMLAnchorElement>("a[data-row-link]");
 
 /** A job marked applied stays, showing Applied, about as long as its undo toast shows, then leaves lists that don't show applied jobs. */
-const SETTLE_MS = 6000;
+const SETTLE_MS = ACTION_MS;
 /** While the pointer or keyboard focus is on that row, wait this long and look again. */
 const SETTLE_RETRY_MS = 1000;
 const FADE_MS = 200;

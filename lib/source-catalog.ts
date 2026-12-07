@@ -1,4 +1,5 @@
 import { GOV_SOURCE } from "@/lib/gov";
+import { COMPANY_CHECK_MINUTES } from "@/lib/schedule";
 
 type SourceDef = {
   name: string;
@@ -15,7 +16,7 @@ const company = (name: string, label: string) =>
   ({
     name,
     label,
-    description: `Jobs at watched companies that hire through ${label}. Checked every 20 minutes.`,
+    description: `Jobs at watched companies that hire through ${label}. Checked every ${COMPANY_CHECK_MINUTES} minutes.`,
     group: "company",
     defaultOn: true,
     envKeys: [],

@@ -1,6 +1,7 @@
 import { count, desc, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { events, type ActivityEvent, type EventKind, type EventLevel } from "@/lib/db/schema";
+import { DAY_MS } from "@/lib/freshness";
 import { getSetting, setSetting } from "./settings";
 
 export const EVENT_RETENTION_DAYS = 30;
@@ -44,7 +45,7 @@ export function pageInfo(raw: string | undefined, total: number, pageSize: numbe
 
 /** Delete events older than the retention window; returns how many were removed. */
 export async function pruneEvents(db: Db, now: number = Date.now()): Promise<number> {
-  const res = await db.delete(events).where(lt(events.at, now - EVENT_RETENTION_DAYS * 86_400_000));
+  const res = await db.delete(events).where(lt(events.at, now - EVENT_RETENTION_DAYS * DAY_MS));
   return res.rowsAffected;
 }
 

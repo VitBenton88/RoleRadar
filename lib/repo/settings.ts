@@ -1,6 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
+import { GOV_SOURCE } from "@/lib/gov";
 import { settings } from "@/lib/db/schema";
 import { isSourceName, SOURCE_CATALOG, SOURCE_NAMES, type SourceName } from "@/lib/source-catalog";
 
@@ -25,14 +26,11 @@ export async function setBoolSetting(db: Db, key: string, value: boolean): Promi
 /** Government jobs (USAJOBS) were the first toggle; their keys predate the others and keep the user's choice. */
 export const GOV_JOBS_KEY = "sources:govJobs";
 
-/** The source the government-jobs setting turns on and off. */
-export { GOV_SOURCE } from "@/lib/gov";
-
 /** Where each source's switch is stored, and when it was last turned on (runs from before then are old news). */
 const SOURCE_KEYS = Object.fromEntries(
   SOURCE_NAMES.map((name) => [
     name,
-    name === "usajobs"
+    name === GOV_SOURCE
       ? { key: GOV_JOBS_KEY, sinceKey: "sources:govJobsSince" }
       : { key: `sources:${name}`, sinceKey: `sources:${name}:since` },
   ]),

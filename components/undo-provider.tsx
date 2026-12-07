@@ -7,13 +7,14 @@ import { isTyping } from "@/lib/keyboard";
 import { restoreStatus } from "@/lib/job-status-client";
 import { isMacPlatform, isUndoKey, popEntry, pushEntry, restoredLabel, undoKeyLabel, type UndoEntry } from "@/lib/undo";
 
-const ACTION_MS = 6000;
+/** How long an undoable action's toast stays up. */
+export const ACTION_MS = 6000;
 const RESTORED_MS = 2000;
 const FLASH_MS = 3000;
 
 type Toast = { id: number; text: string; undoable: boolean; ms: number };
 /** The job undo just restored: the first list showing it claims the token, then highlights and focuses its row. */
-export type Flash = { jobId: number; token: number };
+type Flash = { jobId: number; token: number };
 
 type UndoContext = {
   /** Record a saved, undoable change (call after the server confirmed it). */
