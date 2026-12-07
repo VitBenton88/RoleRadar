@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { hn, parseHnComment } from "@/lib/sources/hn";
 import { remoteok } from "@/lib/sources/remoteok";
 import { remotive } from "@/lib/sources/remotive";
-import { SourceError } from "@/lib/sources/types";
+import { SourceError } from "@/lib/sources/http";
 import { fixture, routeFetch, stubFetch } from "../helpers/fetch";
 
 describe("remotive", () => {

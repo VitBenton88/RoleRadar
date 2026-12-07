@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { getSetting, setSetting } from "@/lib/repo/settings";
 import { takeQuota } from "@/lib/repo/quota";
 import { createJsearch, JSEARCH_MONTHLY_CAP, JSEARCH_QUERIES } from "@/lib/sources/jsearch";
-import { PartialFetchError, SourceError } from "@/lib/sources/types";
+import { SourceError } from "@/lib/sources/http";
+import { PartialFetchError } from "@/lib/sources/types";
 import { testDb } from "../helpers/db";
 import { fixture } from "../helpers/fetch";
 

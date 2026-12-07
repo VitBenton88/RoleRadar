@@ -2,6 +2,13 @@
 export const JOB_STATUSES = ["new", "seen", "queued", "applied", "dismissed", "closed"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
+/** Jobs still in play: not applied to, dismissed or closed. The Jobs page's default filter and the fresh-match chip use these. */
+export const ACTIVE_STATUSES = ["new", "seen", "queued"] as const satisfies readonly JobStatus[];
+/** The dashboard's New list: unread and read jobs you haven't acted on (queued jobs have their own section). */
+export const NEW_LIST_STATUSES = ["new", "seen"] as const satisfies readonly JobStatus[];
+/** Jobs you'll never act on, so they aren't scored or counted. */
+export const HIDDEN_STATUSES = ["dismissed", "closed"] as const satisfies readonly JobStatus[];
+
 /** The statuses you can set from the UI (new is set by the worker; closed by the worker or by you). */
 export const PATCHABLE_STATUSES = ["seen", "dismissed", "queued", "applied", "closed"] as const satisfies readonly JobStatus[];
 export type PatchableStatus = (typeof PATCHABLE_STATUSES)[number];

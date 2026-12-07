@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq, getTableColumns, gte, inArray, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNull, lt, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
-import { postedOrSeen } from "@/lib/freshness";
-import type { PatchableStatus, RestorableStatus } from "@/lib/statuses";
+import { freshSince, postedOrSeen } from "@/lib/freshness";
+import { HIDDEN_STATUSES, NEW_LIST_STATUSES, type PatchableStatus, type RestorableStatus } from "@/lib/statuses";
 import { dedupeHash, type NormalizedJob } from "@/lib/pipeline/normalize";
 
 export type JobWithScore = Job & {
@@ -23,7 +23,7 @@ export function toListItems(jobs: JobRow[]): JobListItem[] {
 }
 
 export type ListJobsOptions = {
-  status?: JobStatus | JobStatus[];
+  status?: JobStatus | readonly JobStatus[];
   minScore?: number;
   locClass?: LocClass;
   q?: string;
@@ -149,7 +149,7 @@ const RECENTLY_APPLIED_FIRST = [sql`${jobs.appliedAt} IS NULL`, desc(jobs.applie
 /** The WHERE conditions behind listJobs and countJobs (both join scores, for minScore). */
 function jobFilters(opts: ListJobsOptions): SQL | undefined {
   const where: SQL[] = [];
-  if (opts.status) where.push(inArray(jobs.status, Array.isArray(opts.status) ? opts.status : [opts.status]));
+  if (opts.status) where.push(inArray(jobs.status, typeof opts.status === "string" ? [opts.status] : [...opts.status]));
   if (opts.minScore !== undefined) where.push(gte(scores.score, opts.minScore));
   if (opts.postedSince !== undefined) where.push(gte(postedOrSeen, opts.postedSince));
   // Rejected jobs (e.g. the LLM ruled an "unknown" location ineligible) are hidden unless asked for.
@@ -173,6 +173,23 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobR
     .limit(opts.limit ?? 500)
     .offset(opts.offset ?? 0);
   return rows as JobRow[];
+}
+
+/** A job whose reply is unusable this many times (blocked, bad JSON) is left unscored for good. */
+export const MAX_SCORE_FAILURES = 3;
+
+/**
+ * Jobs the scorer will still try: unscored (the query must left-join scores), fresh, not rejected, not hidden,
+ * and not given up on. The scorer picks from these and the dashboard counts them, so the two always agree.
+ */
+export function awaitingScore(now: number): SQL | undefined {
+  return and(
+    isNull(scores.jobId),
+    ne(jobs.locClass, "reject"),
+    notInArray(jobs.status, [...HIDDEN_STATUSES]),
+    lt(jobs.scoreFailures, MAX_SCORE_FAILURES),
+    gte(postedOrSeen, freshSince(now)), // stale postings aren't worth the quota
+  );
 }
 
 /** How many jobs listJobs would return with these filters, ignoring its limit and offset. */
@@ -270,7 +287,7 @@ export async function closeMissingJobs(db: Db, companyId: number, onBoard: strin
     .where(
       and(
         eq(jobs.companyId, companyId),
-        inArray(jobs.status, ["new", "seen"]),
+        inArray(jobs.status, [...NEW_LIST_STATUSES]),
         onBoard.length ? notInArray(jobs.dedupeHash, onBoard) : undefined,
       ),
     );

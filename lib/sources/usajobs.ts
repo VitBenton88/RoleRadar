@@ -1,7 +1,8 @@
 import { errorMessage } from "@/lib/errors";
 import { GOV_SOURCE } from "@/lib/gov";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
-import { getJson, items, joinLocations, PartialFetchError, SourceError, str, toMs, type BoardSource, type FetchFn } from "./types";
+import { getJson, SourceError } from "./http";
+import { items, joinLocations, obj, PartialFetchError, str, toMs, type BoardSource, type FetchFn } from "./types";
 
 /** Federal jobs from the official USAJOBS API (https://developer.usajobs.gov). */
 const ENDPOINT = "https://data.usajobs.gov/api/search";
@@ -32,7 +33,8 @@ type Descriptor = {
   DepartmentName?: unknown;
   PublicationStartDate?: unknown;
   QualificationSummary?: unknown;
-  UserArea?: { Details?: { JobSummary?: unknown; MajorDuties?: unknown } | null } | null;
+  /** `{ Details: { JobSummary, MajorDuties } }` */
+  UserArea?: unknown;
 };
 
 type SearchResponse = { SearchResult?: { SearchResultItems?: unknown; SearchResultCountAll?: unknown } | null } | null;
@@ -42,7 +44,7 @@ const textOrLines = (v: unknown): string =>
   Array.isArray(v) ? v.map(str).filter(Boolean).join("\n") : str(v);
 
 function toJob(d: Descriptor, remote: boolean): NormalizedJob {
-  const details = d.UserArea?.Details ?? {};
+  const details = obj(obj(d.UserArea).Details);
   const locations = items<{ LocationName?: unknown }>(d.PositionLocation).map((l) => str(l.LocationName));
   return {
     source: GOV_SOURCE,

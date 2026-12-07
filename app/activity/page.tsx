@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AlertTriangle, CircleX, Info } from "lucide-react";
+import { Pager } from "@/components/pager";
 import { appDb, requestNow } from "@/lib/db/app";
 import type { ActivityEvent } from "@/lib/db/schema";
 import { dayLabel } from "@/lib/format";
-import { countEvents, EVENT_RETENTION_DAYS, listEvents, pageInfo } from "@/lib/repo/events";
+import { pageHref, pageWindow, parsePage, type Params } from "@/lib/paging";
+import { countEvents, EVENT_RETENTION_DAYS, listEvents } from "@/lib/repo/events";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Activity" };
@@ -35,21 +37,15 @@ function groupByDay(events: ActivityEvent[], now: number) {
   return groups;
 }
 
-async function Feed({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** The log under the page heading: All / Problems only tabs, the entries grouped by day, then the pager. */
+async function ActivityFeed({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const problemsOnly = params.show === "problems";
   const db = await appDb();
   const now = await requestNow();
-  const total = await countEvents(db, { problemsOnly });
-  const { page, pages, offset } = pageInfo(typeof params.page === "string" ? params.page : undefined, total, PAGE_SIZE);
-  const events = await listEvents(db, { problemsOnly, limit: PAGE_SIZE, offset });
-  const href = (p: number) => {
-    const q = new URLSearchParams();
-    if (problemsOnly) q.set("show", "problems");
-    if (p > 1) q.set("page", String(p));
-    const qs = q.toString();
-    return qs ? `/activity?${qs}` : "/activity";
-  };
+  // The page depends on the total, so the list waits for the count.
+  const win = pageWindow(await countEvents(db, { problemsOnly }), parsePage(params), PAGE_SIZE);
+  const events = await listEvents(db, { problemsOnly, limit: PAGE_SIZE, offset: win.offset });
   const tab = (active: boolean) =>
     cn(
       "rounded-md px-2.5 py-1 text-sm transition-colors",
@@ -98,27 +94,11 @@ async function Feed({ searchParams }: { searchParams: Promise<Record<string, str
         ))
       )}
 
-      {pages > 1 && (
-        <nav aria-label="Pages" className="flex items-center justify-between gap-4 text-sm">
-          {page > 1 ? (
-            <Link href={href(page - 1)} className={tab(false)} rel="prev">
-              ← Newer
-            </Link>
-          ) : (
-            <span />
-          )}
-          <span className="font-mono text-xs text-muted-foreground">
-            Page {page} of {pages} · {total.toLocaleString("en-US")} entries
-          </span>
-          {page < pages ? (
-            <Link href={href(page + 1)} className={tab(false)} rel="next">
-              Older →
-            </Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      )}
+      <Pager
+        label="Activity pages"
+        window={win}
+        href={(page) => pageHref("/activity", { show: problemsOnly ? "problems" : undefined }, page)}
+      />
     </div>
   );
 }
@@ -133,7 +113,7 @@ export default function ActivityPage({ searchParams }: PageProps<"/activity">) {
         </p>
       </header>
       <Suspense fallback={<p className="text-sm text-muted-foreground">Loading activity…</p>}>
-        <Feed searchParams={searchParams} />
+        <ActivityFeed searchParams={searchParams} />
       </Suspense>
     </div>
   );

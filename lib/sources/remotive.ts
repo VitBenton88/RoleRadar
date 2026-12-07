@@ -1,13 +1,14 @@
 import { htmlToBlocks } from "@/lib/pipeline/normalize";
-import { getJson, items, str, toMs, type BoardSource } from "./types";
+import { getJson } from "./http";
+import { items, str, toMs, type BoardSource } from "./types";
 
 type RemotiveJob = {
-  url?: string | null;
-  title?: string | null;
-  company_name?: string | null;
-  candidate_required_location?: string;
-  publication_date?: string;
-  description?: string;
+  url?: unknown;
+  title?: unknown;
+  company_name?: unknown;
+  candidate_required_location?: unknown;
+  publication_date?: unknown;
+  description?: unknown;
 };
 
 export const remotive: BoardSource = {
@@ -23,9 +24,9 @@ export const remotive: BoardSource = {
       ats: "other" as const,
       company: str(j.company_name),
       title: str(j.title),
-      locationText: j.candidate_required_location?.trim() || "Remote",
+      locationText: str(j.candidate_required_location) || "Remote",
       remote: true,
-      description: htmlToBlocks(j.description ?? ""),
+      description: htmlToBlocks(str(j.description)),
       applyUrl: str(j.url),
       postedAt: toMs(j.publication_date),
     }));

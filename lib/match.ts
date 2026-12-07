@@ -1,11 +1,11 @@
 import type { LocClass } from "@/lib/db/schema";
-import type { JobStatus } from "@/lib/statuses";
+import { ACTIVE_STATUSES, type JobStatus } from "@/lib/statuses";
 
 /** Scores from here up mean "apply today" (the scoring prompt says the same). */
 export const APPLY_TODAY_SCORE = 85;
 export const FRESH_MATCH_MS = 24 * 60 * 60_000;
 
-const ACTIONABLE: ReadonlySet<JobStatus> = new Set(["new", "seen", "queued"]);
+const ACTIVE: ReadonlySet<JobStatus> = new Set(ACTIVE_STATUSES);
 
 /**
  * An apply-today match posted in the last 24 hours that you haven't applied to or dismissed.
@@ -20,7 +20,7 @@ export function isFreshMatch(
     job.score >= APPLY_TODAY_SCORE &&
     job.postedAt !== null &&
     now - job.postedAt < FRESH_MATCH_MS &&
-    ACTIONABLE.has(job.status)
+    ACTIVE.has(job.status)
   );
 }
 

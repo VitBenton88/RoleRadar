@@ -1,14 +1,16 @@
-import { getJson, items, joinLocations, str, toMs, type CompanySource } from "./types";
+import { getJson } from "./http";
+import { items, joinLocations, str, toMs, type CompanySource } from "./types";
 
 type AshbyJob = {
-  title?: string | null;
-  location?: string;
-  secondaryLocations?: { location?: string }[];
-  isRemote?: boolean;
-  isListed?: boolean;
-  jobUrl?: string | null;
-  publishedAt?: string;
-  descriptionPlain?: string;
+  title?: unknown;
+  location?: unknown;
+  /** `[{ location }]` */
+  secondaryLocations?: unknown;
+  isRemote?: unknown;
+  isListed?: unknown;
+  jobUrl?: unknown;
+  publishedAt?: unknown;
+  descriptionPlain?: unknown;
 };
 
 export const ashby: CompanySource = {
@@ -22,11 +24,10 @@ export const ashby: CompanySource = {
         source: "ashby",
         ats: "ashby" as const,
         company: companyName,
-        companySlug: slug,
         title: str(j.title),
-        locationText: joinLocations([j.location, ...(j.secondaryLocations ?? []).map((s) => s.location)]),
+        locationText: joinLocations([j.location, ...items<{ location?: unknown }>(j.secondaryLocations).map((s) => s.location)]),
         remote: j.isRemote === true,
-        description: j.descriptionPlain ?? "",
+        description: str(j.descriptionPlain),
         applyUrl: str(j.jobUrl),
         postedAt: toMs(j.publishedAt),
       }));

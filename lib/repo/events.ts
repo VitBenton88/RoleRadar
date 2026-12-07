@@ -35,14 +35,6 @@ export async function countEvents(db: Db, opts: { problemsOnly?: boolean } = {})
   return row.n;
 }
 
-/** Turn a ?page= value into a valid page (1-based, clamped to the last page) and its row offset. */
-export function pageInfo(raw: string | undefined, total: number, pageSize: number) {
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  const asked = Number.parseInt(raw ?? "", 10);
-  const page = Number.isFinite(asked) && asked >= 1 ? Math.min(asked, pages) : 1;
-  return { page, pages, offset: (page - 1) * pageSize };
-}
-
 /** Delete events older than the retention window; returns how many were removed. */
 export async function pruneEvents(db: Db, now: number = Date.now()): Promise<number> {
   const res = await db.delete(events).where(lt(events.at, now - EVENT_RETENTION_DAYS * DAY_MS));

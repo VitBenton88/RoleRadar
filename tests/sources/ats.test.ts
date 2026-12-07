@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ashby } from "@/lib/sources/ashby";
 import { greenhouse } from "@/lib/sources/greenhouse";
 import { lever } from "@/lib/sources/lever";
-import { SourceError } from "@/lib/sources/types";
+import { SourceError } from "@/lib/sources/http";
 import { workable } from "@/lib/sources/workable";
 import { fixture, stubFetch } from "../helpers/fetch";
 
@@ -17,7 +17,6 @@ describe("greenhouse", () => {
       source: "greenhouse",
       ats: "greenhouse",
       company: "Vercel",
-      companySlug: "vercel",
       title: "Senior Frontend Engineer",
       locationText: "Remote - United States",
       description: "Build & ship UIs",

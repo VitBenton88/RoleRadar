@@ -1,6 +1,7 @@
 import { htmlToBlocks, htmlToText } from "@/lib/pipeline/normalize";
 import { isRelevantTitle } from "@/lib/titles";
-import { getJson, items, SourceError, str, type BoardSource } from "./types";
+import { getJson, SourceError } from "./http";
+import { fromUnixSeconds, items, str, type BoardSource } from "./types";
 
 const API = "https://hn.algolia.com/api/v1";
 const HIRING_TITLE = /^Ask HN: Who is hiring\?/i;
@@ -9,8 +10,8 @@ const PLACE = /^[A-Z][\p{L} .'-]*,\s*[A-Z][\p{L} .]*$/u;
 
 const MAX_TITLE = 90; // longer segments are prose, not a role title
 
-type Hit = { objectID: string; title: string };
-type Item = { id: number; created_at_i?: number; text?: string | null; children?: Item[] };
+type Hit = { objectID?: unknown; title?: unknown };
+type Item = { id?: unknown; created_at_i?: unknown; text?: unknown; children?: unknown };
 
 /** Parse the conventional first line "Company | Role | Location | ...". */
 export function parseHnComment(firstLine: string): { company: string; title: string; locationText: string } | null {
@@ -24,7 +25,7 @@ export function parseHnComment(firstLine: string): { company: string; title: str
 export const hn: BoardSource = {
   name: "hn",
   async fetchAll(fetchFn) {
-    const search = await getJson<{ hits: Hit[] }>(
+    const search = await getJson<{ hits?: unknown }>(
       `${API}/search_by_date?tags=story,author_whoishiring&query=who%20is%20hiring`,
       "hn",
       fetchFn,
@@ -32,9 +33,9 @@ export const hn: BoardSource = {
     const thread = items<Hit>(search.hits).find((h) => HIRING_TITLE.test(str(h.title)));
     if (!thread) throw new SourceError("hn", null, "hn: no 'Who is hiring?' thread found");
 
-    const item = await getJson<Item>(`${API}/items/${thread.objectID}`, "hn", fetchFn);
+    const item = await getJson<Item>(`${API}/items/${encodeURIComponent(str(thread.objectID))}`, "hn", fetchFn);
     return items<Item>(item.children).flatMap((c) => {
-      if (typeof c.text !== "string" || !c.text) return [];
+      if (typeof c.text !== "string" || !c.text || typeof c.id !== "number") return [];
       const firstLine = htmlToText(c.text.split(/<p>/i)[0]);
       const parsed = parseHnComment(firstLine);
       if (!parsed) return [];
@@ -46,7 +47,7 @@ export const hn: BoardSource = {
           remote: false,
           description: htmlToBlocks(c.text),
           applyUrl: `https://news.ycombinator.com/item?id=${c.id}`,
-          postedAt: c.created_at_i ? c.created_at_i * 1000 : null,
+          postedAt: fromUnixSeconds(c.created_at_i),
         },
       ];
     });

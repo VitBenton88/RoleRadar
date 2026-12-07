@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { scores } from "@/lib/db/schema";
+import { eq } from "drizzle-orm";
+import { jobs, scores } from "@/lib/db/schema";
+import { MAX_SCORE_FAILURES } from "@/lib/repo/jobs";
 import { getDashboard } from "@/lib/repo/dashboard";
 import { recordHeartbeat } from "@/lib/repo/events";
 import { listJobs, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
@@ -168,6 +170,12 @@ describe("getDashboard", () => {
     await upsertJobs(db, [{ ...job("Stale Frontend"), postedAt: now - 20 * DAY }], now);
     await upsertJobs(db, [{ ...job("Fresh Frontend"), postedAt: now - DAY }], now);
     expect((await getDashboard(db, now)).counts.unscored).toBe(1);
+  });
+
+  it("doesn't count jobs the scorer has given up on as waiting", async () => {
+    const db = await seeded();
+    await db.update(jobs).set({ scoreFailures: MAX_SCORE_FAILURES }).where(eq(jobs.id, await idOf(db, "Old Frontend")));
+    expect((await getDashboard(db, T + 10)).counts.unscored).toBe(1);
   });
 
   it("reports whether the worker is running and when companies are next checked", async () => {

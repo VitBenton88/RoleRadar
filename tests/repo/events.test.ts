@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countEvents, listEvents, logEvent, pageInfo, pruneEvents, recordHeartbeat, workerStatus } from "@/lib/repo/events";
+import { countEvents, listEvents, logEvent, pruneEvents, recordHeartbeat, workerStatus } from "@/lib/repo/events";
 import { testDb } from "../helpers/db";
 
 const MIN = 60_000;
@@ -59,18 +59,5 @@ describe("pagination", () => {
     const db = await dbWith(12);
     expect(await countEvents(db)).toBe(12);
     expect(await countEvents(db, { problemsOnly: true })).toBe(2);
-  });
-});
-
-describe("pageInfo", () => {
-  it.each([
-    [undefined, 120, { page: 1, pages: 3, offset: 0 }],
-    ["2", 120, { page: 2, pages: 3, offset: 50 }],
-    ["99", 120, { page: 3, pages: 3, offset: 100 }],
-    ["abc", 120, { page: 1, pages: 3, offset: 0 }],
-    ["0", 120, { page: 1, pages: 3, offset: 0 }],
-    ["1", 0, { page: 1, pages: 1, offset: 0 }],
-  ] as const)("page=%s of %i entries", (raw, total, expected) => {
-    expect(pageInfo(raw, total, 50)).toEqual(expected);
   });
 });

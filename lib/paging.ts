@@ -1,4 +1,4 @@
-/** Paging for the job lists (Dashboard New, both Jobs tabs): pure helpers behind ?page= and the Pager. */
+// Paging for the long lists (Dashboard New, both Jobs tabs, Activity): pure helpers behind ?page= and the Pager.
 
 export type Params = Record<string, string | string[] | undefined>;
 

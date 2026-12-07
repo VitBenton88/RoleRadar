@@ -4,7 +4,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import type { PageWindow } from "@/lib/paging";
 
 /**
- * Previous / Next under a job list, with "21–40 of 57" between them. The ends stay as disabled buttons so the
+ * Previous / Next under a long list (jobs, activity), with "21–40 of 57" between them. The ends stay as disabled buttons so the
  * row doesn't shift. Nothing when everything fits on one page.
  */
 export function Pager({ label, window: w, href }: { label: string; window: PageWindow; href: (page: number) => string }) {

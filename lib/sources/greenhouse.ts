@@ -1,13 +1,15 @@
 import { htmlToBlocks } from "@/lib/pipeline/normalize";
-import { getJson, items, str, toMs, type CompanySource } from "./types";
+import { getJson } from "./http";
+import { items, obj, str, toMs, type CompanySource } from "./types";
 
 type GhJob = {
-  title?: string | null;
-  absolute_url?: string | null;
-  location?: { name?: string };
-  content?: string;
-  first_published?: string;
-  updated_at?: string;
+  title?: unknown;
+  absolute_url?: unknown;
+  /** `{ name }` */
+  location?: unknown;
+  content?: unknown;
+  first_published?: unknown;
+  updated_at?: unknown;
 };
 
 export const greenhouse: CompanySource = {
@@ -19,13 +21,12 @@ export const greenhouse: CompanySource = {
       source: "greenhouse",
       ats: "greenhouse" as const,
       company: companyName,
-      companySlug: slug,
       title: str(j.title),
-      locationText: j.location?.name ?? "",
+      locationText: str(obj(j.location).name),
       remote: false,
-      description: htmlToBlocks(j.content ?? ""),
+      description: htmlToBlocks(str(j.content)),
       applyUrl: str(j.absolute_url),
-      postedAt: toMs(j.first_published ?? j.updated_at),
+      postedAt: toMs(j.first_published) ?? toMs(j.updated_at),
     }));
   },
 };

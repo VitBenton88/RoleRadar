@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createUsajobs, USAJOBS_QUERIES } from "@/lib/sources/usajobs";
-import { PartialFetchError, SourceError } from "@/lib/sources/types";
+import { SourceError } from "@/lib/sources/http";
+import { PartialFetchError } from "@/lib/sources/types";
 import { fixture } from "../helpers/fetch";
 
 const creds = { apiKey: "test-key", email: "me@example.com" };

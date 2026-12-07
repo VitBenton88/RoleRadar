@@ -83,3 +83,59 @@ describe("sources skip malformed postings instead of failing the batch", () => {
     expect(jobs[2].altApplyUrls).toEqual([]);
   });
 });
+
+/** A field of the wrong type (a number for a location, a string for a list) is read as missing, not thrown on. */
+describe("sources read wrongly typed fields as missing", () => {
+  const allStrings = (jobs: { title: string; locationText: unknown; description: unknown; company: unknown }[]) => {
+    for (const j of jobs) {
+      expect(typeof j.locationText).toBe("string");
+      expect(typeof j.description).toBe("string");
+      expect(typeof j.company).toBe("string");
+    }
+    return jobs.map((j) => j.title);
+  };
+
+  it("greenhouse", async () => {
+    const f = stubFetch({ jobs: [{ title: "Frontend Engineer", absolute_url: "https://a", location: { name: 5 }, content: 7, first_published: 9 }] });
+    expect(allStrings(await greenhouse.fetchCompany("acme", "Acme", f))).toEqual(["Frontend Engineer"]);
+  });
+
+  it("lever", async () => {
+    const f = stubFetch([{ text: "UI Engineer", hostedUrl: "https://a", descriptionPlain: 5, categories: { allLocations: "US" }, createdAt: "soon" }]);
+    const jobs = await lever.fetchCompany("acme", "Acme", f);
+    expect(allStrings(jobs)).toEqual(["UI Engineer"]);
+    expect(jobs[0].postedAt).toBeNull();
+  });
+
+  it("ashby", async () => {
+    const f = stubFetch({ jobs: [{ title: "Frontend Engineer", jobUrl: "https://a", location: 5, secondaryLocations: "US", descriptionPlain: {} }] });
+    expect(allStrings(await ashby.fetchCompany("acme", "Acme", f))).toEqual(["Frontend Engineer"]);
+  });
+
+  it("workable", async () => {
+    const f = stubFetch({ jobs: [{ title: "Frontend Engineer", url: "https://a", locations: "US", city: 5 }] });
+    expect(allStrings(await workable.fetchCompany("acme", "Acme", f))).toEqual(["Frontend Engineer"]);
+  });
+
+  it("remotive", async () => {
+    const f = stubFetch({ jobs: [{ title: "Frontend Engineer", url: "https://a", candidate_required_location: 5, description: {} }] });
+    expect(allStrings(await remotive.fetchAll(f))).toEqual(["Frontend Engineer"]);
+  });
+
+  it("remoteok", async () => {
+    const f = stubFetch([{ position: "Frontend Engineer", url: "https://a", location: 5, description: [], epoch: "today" }]);
+    const jobs = await remoteok.fetchAll(f);
+    expect(allStrings(jobs)).toEqual(["Frontend Engineer"]);
+    expect(jobs[0].postedAt).toBeNull();
+  });
+
+  it("jsearch", async () => {
+    const db = await testDb();
+    const f = stubFetch({
+      data: { jobs: [{ job_title: "Frontend Engineer", job_apply_link: "https://a", job_location: 5, job_city: 6, job_description: 7, job_publisher: 8 }] },
+    });
+    const jobs = await createJsearch(db, { apiKey: "k", queries: [{ query: "frontend developer" }] }).fetchAll(f);
+    expect(allStrings(jobs)).toEqual(["Frontend Engineer"]);
+    expect(jobs[0].source).toBe("jsearch/web");
+  });
+});

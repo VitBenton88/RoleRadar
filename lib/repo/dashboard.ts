@@ -1,11 +1,12 @@
-import { and, count, eq, gte, isNull, ne, notInArray } from "drizzle-orm";
+import { count, eq, gte } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { freshSince, postedOrSeen } from "@/lib/freshness";
+import { freshSince } from "@/lib/freshness";
 import { pageWindow } from "@/lib/paging";
 import { jobs, scores } from "@/lib/db/schema";
 import { COMPANY_CHECK_MINUTES, nextTick } from "@/lib/schedule";
+import { NEW_LIST_STATUSES } from "@/lib/statuses";
 import { workerStatus } from "./events";
-import { countJobs, listJobs, type JobRow } from "./jobs";
+import { awaitingScore, countJobs, listJobs, type JobRow } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
 import { getSourceSettings, type SourceSetting } from "./settings";
@@ -44,13 +45,12 @@ export async function getDashboard(
   { newPage = 1 }: { newPage?: number } = {},
 ): Promise<Dashboard> {
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
-  const visible = and(ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"]));
   const fresh = { postedSince: freshSince(now) };
 
   const [newTotal, unreadCount, topMatches, queued, profile, runs, [unscored], [scoredToday], worker, sourceSettings] = await Promise.all([
-    countJobs(db, { ...fresh, status: ["new", "seen"] }),
+    countJobs(db, { ...fresh, status: NEW_LIST_STATUSES }),
     countJobs(db, { ...fresh, status: "new" }),
-    listJobs(db, { ...fresh, minScore: TOP_MATCH_MIN, status: ["new", "seen"], limit: TOP_MATCHES_LIMIT }),
+    listJobs(db, { ...fresh, minScore: TOP_MATCH_MIN, status: NEW_LIST_STATUSES, limit: TOP_MATCHES_LIMIT }),
     listJobs(db, { status: "queued", limit: 50 }),
     getProfile(db),
     latestRuns(db),
@@ -58,7 +58,7 @@ export async function getDashboard(
       .select({ n: count() })
       .from(jobs)
       .leftJoin(scores, eq(scores.jobId, jobs.id))
-      .where(and(visible, isNull(scores.jobId), gte(postedOrSeen, fresh.postedSince))),
+      .where(awaitingScore(now)),
     db.select({ n: count() }).from(scores).where(gte(scores.createdAt, startOfToday)),
     workerStatus(db, now),
     getSourceSettings(db),
@@ -66,7 +66,7 @@ export async function getDashboard(
 
   // The page depends on the total, so it's fetched after the counts.
   const { page, pageCount: newPageCount, offset } = pageWindow(newTotal, newPage, NEW_PAGE_SIZE);
-  const newJobs = await listJobs(db, { ...fresh, status: ["new", "seen"], limit: NEW_PAGE_SIZE, offset });
+  const newJobs = await listJobs(db, { ...fresh, status: NEW_LIST_STATUSES, limit: NEW_PAGE_SIZE, offset });
 
   return {
     newJobs,

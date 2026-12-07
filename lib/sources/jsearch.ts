@@ -3,7 +3,8 @@ import type { Db } from "@/lib/db/client";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { quotaUsed, takeQuota } from "@/lib/repo/quota";
 import { getSetting, setSetting } from "@/lib/repo/settings";
-import { items, PartialFetchError, SourceError, str, TIMEOUT_MS, type BoardSource, type FetchFn } from "./types";
+import { SourceError, TIMEOUT_MS } from "./http";
+import { fromUnixSeconds, items, PartialFetchError, str, type BoardSource, type FetchFn } from "./types";
 
 /** Google for Jobs via RapidAPI: LinkedIn, Indeed, Glassdoor, ZipRecruiter and more. */
 const HOST = "jsearch.p.rapidapi.com";
@@ -30,33 +31,35 @@ export const JSEARCH_QUERIES: JsearchQuery[] = [
 ];
 
 type JsearchJob = {
-  job_title?: string | null;
-  employer_name?: string | null;
-  job_publisher?: string;
-  job_apply_link?: string | null;
-  apply_options?: { apply_link?: string | null; publisher?: string }[] | null;
-  job_description?: string;
-  job_is_remote?: boolean;
-  job_posted_at_timestamp?: number | null;
-  job_location?: string | null;
-  job_city?: string | null;
-  job_state?: string | null;
+  job_title?: unknown;
+  employer_name?: unknown;
+  job_publisher?: unknown;
+  job_apply_link?: unknown;
+  /** `[{ apply_link, publisher }]` */
+  apply_options?: unknown;
+  job_description?: unknown;
+  job_is_remote?: unknown;
+  /** Unix seconds. */
+  job_posted_at_timestamp?: unknown;
+  job_location?: unknown;
+  job_city?: unknown;
+  job_state?: unknown;
 };
 
 function toJob(j: JsearchJob): NormalizedJob {
   return {
-    source: `jsearch/${j.job_publisher || "web"}`,
+    source: `jsearch/${str(j.job_publisher) || "web"}`,
     ats: "other",
     company: str(j.employer_name),
     title: str(j.job_title),
-    locationText: j.job_location || [j.job_city, j.job_state].filter(Boolean).join(", "),
+    locationText: str(j.job_location) || [str(j.job_city), str(j.job_state)].filter(Boolean).join(", "),
     remote: j.job_is_remote === true,
-    description: j.job_description ?? "",
+    description: str(j.job_description),
     applyUrl: str(j.job_apply_link),
     altApplyUrls: items<{ apply_link?: unknown }>(j.apply_options)
       .map((o) => str(o.apply_link))
       .filter((u) => u && u !== str(j.job_apply_link)),
-    postedAt: j.job_posted_at_timestamp ? j.job_posted_at_timestamp * 1000 : null,
+    postedAt: fromUnixSeconds(j.job_posted_at_timestamp),
   };
 }
 

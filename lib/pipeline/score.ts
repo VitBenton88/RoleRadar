@@ -1,12 +1,13 @@
-import { and, desc, eq, gte, isNull, lt, ne, notInArray, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { errorMessage } from "@/lib/errors";
 import { z } from "zod";
 import type { Db } from "@/lib/db/client";
 import { jobs, scores } from "@/lib/db/schema";
-import { freshSince, postedOrSeen } from "@/lib/freshness";
+import { postedOrSeen } from "@/lib/freshness";
 import { getLlm, type Llm } from "@/lib/llm";
 import { isDailyQuota } from "@/lib/llm/fallback";
 import { buildScorePrompt, fitScoreSchema } from "@/lib/llm/prompts";
+import { awaitingScore } from "@/lib/repo/jobs";
 import { getProfile } from "@/lib/repo/profile";
 
 export type ScoreResult = {
@@ -31,8 +32,6 @@ function batchStop(err: unknown): ScoreResult["skipped"] {
 
 export type ScoreOptions = { limit?: number; now?: number; onError?: (jobId: number, err: unknown) => void };
 
-/** A job whose reply is unusable this many times (blocked, bad JSON) is left unscored for good. */
-export const MAX_SCORE_FAILURES = 3;
 /** How many jobs one scoring pass takes on, unless told otherwise. */
 const BATCH_SIZE = 25;
 
@@ -78,15 +77,7 @@ async function scoreBatch(
     .select({ job: jobs })
     .from(jobs)
     .leftJoin(scores, eq(scores.jobId, jobs.id))
-    .where(
-      and(
-        isNull(scores.jobId),
-        ne(jobs.locClass, "reject"),
-        notInArray(jobs.status, ["dismissed", "closed"]),
-        lt(jobs.scoreFailures, MAX_SCORE_FAILURES),
-        gte(postedOrSeen, freshSince(opts.now ?? Date.now())), // stale postings aren't worth the quota
-      ),
-    )
+    .where(awaitingScore(opts.now ?? Date.now()))
     .orderBy(desc(postedOrSeen), desc(jobs.id))
     .limit(opts.limit ?? BATCH_SIZE);
 
