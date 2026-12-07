@@ -94,8 +94,8 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 - **Undo**: every dismiss, queue, applied or closed change shows a toast with Undo, and Cmd+Z (Ctrl+Z on Windows and Linux) undoes the last 10. Opening a job, which marks it seen, isn't undoable.
 - **Fit score**: the number on each job (0–100) is how well it matches your resume, labelled **Fit** above each list on wider screens. Scores of 85+ are green.
 - **Jobs**: two tabs, each with its count, 20 jobs to a page (Previous / Next below the list).
-  - **All jobs**: everything that passed the filters, best match first, with search, location, score and status filters. By default it shows active jobs (new, seen and queued); choose a status to see dismissed or closed ones, or All.
-  - **Applied** (`/jobs?view=applied`): a to-do-style record of every job you've marked applied, with the date, most recently applied first. Search by title or company. Press **Applied** again to undo. The old `/applied` address redirects here.
+  - **Applied** (the default): a to-do-style record of every job you've marked applied, with the date, most recently applied first. Search by title or company. Press **Applied** again to undo. The old `/applied` address redirects here.
+  - **All jobs** (`/jobs?view=all`): everything that passed the filters, best match first, with search, location, score and status filters. By default it shows active jobs (new, seen and queued); choose a status to see dismissed or closed ones, or All.
 - **Job page**: the full description and score reasons, with a **Mark applied** button and a **Posting closed** button for dead postings (Reopen undoes it).
 - **Activity**: what the worker did, grouped by day (runs, scoring, problems). Kept for 30 days.
 - **Profile**: your details and resume PDF, used for fit scoring. Scoring stays off until a resume is uploaded.

@@ -10,7 +10,7 @@ export default function NotFound() {
           Back to the dashboard
         </Link>{" "}
         ·{" "}
-        <Link href="/jobs" className="underline underline-offset-4">
+        <Link href="/jobs?view=all" className="underline underline-offset-4">
           All jobs
         </Link>
       </p>

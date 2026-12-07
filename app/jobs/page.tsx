@@ -56,6 +56,7 @@ async function Results({ db, now, params }: { db: Db; now: number; params: Param
     <div className="space-y-4">
       {/* Keyed on the filters, so Clear or Back resets the fields too (a select ignores a new defaultValue). */}
       <form key={filterKeys.map(value).join("\u0000")} className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap" role="search">
+        <input type="hidden" name="view" value="all" />
         <Input
           name="q"
           defaultValue={value("q")}
@@ -89,7 +90,7 @@ async function Results({ db, now, params }: { db: Db; now: number; params: Param
           Filter
         </Button>
         {filtered && (
-          <Link href="/jobs" className={cn(buttonVariants({ variant: "ghost" }), "justify-self-start")}>
+          <Link href={jobViewHref("all")} className={cn(buttonVariants({ variant: "ghost" }), "justify-self-start")}>
             Clear
           </Link>
         )}
@@ -110,7 +111,7 @@ export default function JobsPage({ searchParams }: PageProps<"/jobs">) {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-64 flex-1 space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight">Jobs</h1>
-          <p className="text-sm text-muted-foreground">Everything that passed the title and location filters.</p>
+          <p className="text-sm text-muted-foreground">The jobs you&apos;ve applied to, and everything that passed the title and location filters.</p>
         </div>
         <ShortcutHint />
       </header>

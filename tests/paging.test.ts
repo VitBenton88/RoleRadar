@@ -31,7 +31,7 @@ describe("pageHref", () => {
   it("keeps the other params and drops page for page 1", () => {
     expect(pageHref("/jobs", { q: "react", loc: "remote_us", page: "3" }, 2)).toBe("/jobs?q=react&loc=remote_us&page=2");
     expect(pageHref("/jobs", { q: "react", page: "3" }, 1)).toBe("/jobs?q=react");
-    expect(pageHref("/jobs", { view: "applied", page: "1" }, 2)).toBe("/jobs?view=applied&page=2");
+    expect(pageHref("/jobs", { view: "all", page: "1" }, 2)).toBe("/jobs?view=all&page=2");
   });
 
   it("takes the first of repeated params, skips empty ones, and adds a hash", () => {

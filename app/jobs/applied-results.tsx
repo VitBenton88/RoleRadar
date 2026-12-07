@@ -25,7 +25,6 @@ export async function AppliedResults({ db, now, params, all }: { db: Db; now: nu
     <div className="space-y-4">
       {(all > 0 || q) && (
         <form key={q} role="search" className="flex flex-wrap items-center gap-2">
-          <input type="hidden" name="view" value="applied" />
           <Input
             name="q"
             defaultValue={q}
