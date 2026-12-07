@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMacPlatform, isUndoKey, popEntry, pushEntry, restoredLabel, undoKeyLabel, undoLabel } from "@/lib/undo";
+import { buildUndoEntry, isMacPlatform, isUndoKey, popEntry, pushEntry, restoredLabel, seenIfNew, undoKeyLabel, undoLabel } from "@/lib/undo";
 
 const entry = (jobId: number) => ({ jobId });
 
@@ -83,5 +83,29 @@ describe("platform", () => {
   it("shows the matching shortcut", () => {
     expect(undoKeyLabel(true)).toBe("⌘Z");
     expect(undoKeyLabel(false)).toBe("Ctrl+Z");
+  });
+});
+
+describe("buildUndoEntry", () => {
+  const job = { id: 7, title: "FE" };
+
+  it("records what the job was, the change and its label", () => {
+    expect(buildUndoEntry(job, { status: "queued", appliedAt: null }, "applied")).toEqual({
+      jobId: 7,
+      title: "FE",
+      prev: { status: "queued", appliedAt: null },
+      next: "applied",
+      label: 'Marked "FE" applied',
+    });
+  });
+
+  it("is null when the change can't be undone", () => {
+    expect(buildUndoEntry(job, { status: "closed", appliedAt: null }, "seen")).toBeNull();
+    expect(buildUndoEntry(job, { status: "new", appliedAt: null }, "seen")).toBeNull();
+  });
+
+  it("treats a new job on its page as already seen", () => {
+    expect(seenIfNew("new")).toBe("seen");
+    expect(seenIfNew("queued")).toBe("queued");
   });
 });

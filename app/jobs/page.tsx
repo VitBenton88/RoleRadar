@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { JobList, ShortcutHint } from "@/components/job-list";
+import { JobList } from "@/components/job-list";
+import { ShortcutHint } from "@/components/shortcut-hint";
 import { Pager } from "@/components/pager";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

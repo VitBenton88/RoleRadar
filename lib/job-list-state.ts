@@ -50,6 +50,14 @@ export function leavesList(status: string, queueActions: boolean): boolean {
 }
 
 /** The row the shortcuts act on, kept inside the list after it shrank (a refresh can drop rows under the focus). */
+/**
+ * Whether opening a job's posting changes its status: o (open) marks a new job read, a (apply) queues it.
+ * Opening only moves a job forward: it never un-queues or un-applies one.
+ */
+export function opensForward(current: string, target: "seen" | "queued"): boolean {
+  return target === "queued" ? current !== "applied" && current !== "queued" : current === "new";
+}
+
 export function clampFocus(focus: number, length: number): number {
   return Math.max(0, Math.min(focus, length - 1));
 }

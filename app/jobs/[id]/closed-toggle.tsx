@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useUndo } from "@/components/undo-provider";
 import { patchStatus } from "@/lib/job-status-client";
 import type { JobStatus } from "@/lib/statuses";
-import { undoLabel } from "@/lib/undo";
+import { buildUndoEntry, seenIfNew } from "@/lib/undo";
 
 /**
  * "Posting closed" ↔ "You marked this posting closed · Reopen" for one job: for dead postings a feed still lists.
@@ -16,6 +16,7 @@ import { undoLabel } from "@/lib/undo";
 export function ClosedToggle({ id, title, status }: { id: number; title: string; status: JobStatus }) {
   const router = useRouter();
   const undo = useUndo();
+  // Local after mount on purpose: this page re-renders with new props only after a save made here, which this state already shows.
   const [state, setState] = useState(status);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,16 +49,12 @@ export function ClosedToggle({ id, title, status }: { id: number; title: string;
     }
     if (next === "closed") {
       // Opening this page already marked a new job seen, so that's what undo goes back to.
-      const prev = before === "new" ? "seen" : before;
-      const label = undoLabel(prev, "closed", title);
-      // prev can't be "closed" here; checking it narrows the type to what undo can restore.
-      if (label && prev !== "closed" && prev !== "applied") {
+      // No applied date: this toggle isn't shown for applied jobs.
+      const prev = seenIfNew(before);
+      const entry = buildUndoEntry({ id, title }, { status: prev, appliedAt: null }, "closed");
+      if (entry) {
         undo.push({
-          jobId: id,
-          title,
-          prev: { status: prev, appliedAt: null },
-          next: "closed",
-          label,
+          ...entry,
           restoreLocal: () => {
             if (!alive.current) return;
             setState(prev);

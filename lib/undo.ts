@@ -40,6 +40,24 @@ export function undoLabel(prev: JobStatus, next: PatchableStatus, title: string)
   return null;
 }
 
+/**
+ * The undo entry for a saved status change, or null when it isn't undoable (see undoLabel).
+ * `before` is the job as it was; the caller adds restoreLocal.
+ */
+export function buildUndoEntry(
+  job: { id: number; title: string },
+  before: { status: JobStatus; appliedAt: number | null },
+  next: PatchableStatus,
+): Omit<UndoEntry, "restoreLocal"> | null {
+  const label = undoLabel(before.status, next, job.title);
+  // undoLabel is already null for a closed job; checking again narrows the status to one undo can restore.
+  if (!label || before.status === "closed") return null;
+  return { jobId: job.id, title: job.title, prev: { status: before.status, appliedAt: before.appliedAt }, next, label };
+}
+
+/** A job page marks a new job seen as it opens, so a change made there started from seen. */
+export const seenIfNew = (status: JobStatus): JobStatus => (status === "new" ? "seen" : status);
+
 export function restoredLabel(title: string, remaining: number): string {
   return remaining > 0 ? `Restored "${title}" · ${remaining} more to undo` : `Restored "${title}"`;
 }

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AlertCircle } from "lucide-react";
-import { JobList, ShortcutHint } from "@/components/job-list";
+import { JobList } from "@/components/job-list";
+import { ShortcutHint } from "@/components/shortcut-hint";
 import { Pager } from "@/components/pager";
 import { SourceHealthStrip } from "@/components/source-health";
 import { WorkerStatusLine } from "@/components/worker-status";

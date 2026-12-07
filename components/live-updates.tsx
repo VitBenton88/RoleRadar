@@ -15,16 +15,19 @@ export function LiveUpdates() {
   const url = usePathname() + (query ? `?${query}` : "");
   /** The snapshot the page on screen was rendered from (as near as we can tell). */
   const shown = useRef<LiveSnapshot | null>(null);
+  /** The newest snapshot the stream sent. */
   const latest = useRef<LiveSnapshot | null>(null);
   /** New-job count for the bar, or null when the page is up to date. */
   const [pending, setPending] = useState<number | null>(null);
-  const [shownUrl, setShownUrl] = useState(url);
+  /** The page `pending` was counted for: on another page it no longer applies. */
+  const [pendingUrl, setPendingUrl] = useState(url);
 
   // Navigating renders fresh server data, so whatever was pending is now on screen.
-  if (shownUrl !== url) {
-    setShownUrl(url);
+  if (pendingUrl !== url) {
+    setPendingUrl(url);
     setPending(null);
   }
+  // For the same reason, the newest snapshot is now what's shown. In an effect, since refs can't be written during render.
   useEffect(() => {
     shown.current = latest.current;
   }, [url]);
@@ -33,21 +36,6 @@ export function LiveUpdates() {
     let source: EventSource | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
-
-    // The browser retries a dropped connection itself, but gives up for good after an error response
-    // (e.g. while the dev server restarts), so reconnect then, backing off.
-    const connect = () => {
-      source = new EventSource("/api/live");
-      source.onopen = () => {
-        attempt = 0;
-      };
-      source.onerror = () => {
-        if (source?.readyState !== EventSource.CLOSED) return;
-        source.close();
-        retry = setTimeout(connect, reconnectDelay(attempt++));
-      };
-      source.onmessage = onMessage;
-    };
 
     const onMessage = (e: MessageEvent<string>) => {
       let next: LiveSnapshot;
@@ -62,12 +50,27 @@ export function LiveUpdates() {
         shown.current = next;
         return;
       }
-      const { pending, refresh } = decideUpdate(base, next);
-      setPending(pending);
-      if (refresh) {
+      const decision = decideUpdate(base, next);
+      setPending(decision.pending);
+      if (decision.refresh) {
         shown.current = next;
         startTransition(() => router.refresh());
       }
+    };
+
+    // The browser retries a dropped connection itself, but gives up for good after an error response
+    // (e.g. while the dev server restarts), so reconnect then, backing off.
+    const connect = () => {
+      source = new EventSource("/api/live");
+      source.onopen = () => {
+        attempt = 0;
+      };
+      source.onerror = () => {
+        if (source?.readyState !== EventSource.CLOSED) return;
+        source.close();
+        retry = setTimeout(connect, reconnectDelay(attempt++));
+      };
+      source.onmessage = onMessage;
     };
 
     connect();

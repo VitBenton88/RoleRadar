@@ -8,7 +8,7 @@ import { patchStatus } from "@/lib/job-status-client";
 import { Button } from "@/components/ui/button";
 import { useUndo } from "@/components/undo-provider";
 import type { JobStatus } from "@/lib/statuses";
-import { undoLabel } from "@/lib/undo";
+import { buildUndoEntry, seenIfNew } from "@/lib/undo";
 
 /**
  * "Mark applied" ↔ "Applied Nov 30 · Undo" for one job. One button whose label changes, so keyboard
@@ -27,6 +27,7 @@ export function AppliedToggle({
 }) {
   const router = useRouter();
   const undo = useUndo();
+  // Local after mount on purpose: this page re-renders with new props only after a save made here, which this state already shows.
   const [state, setState] = useState({ status, appliedAt });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -58,16 +59,11 @@ export function AppliedToggle({
       return;
     }
     // Opening this page already marked a new job seen, so that's what undo goes back to.
-    const prev = { status: before.status === "new" ? ("seen" as const) : before.status, appliedAt: before.appliedAt };
-    const label = undoLabel(prev.status, next, title);
-    if (label && prev.status !== "closed") {
+    const prev = { status: seenIfNew(before.status), appliedAt: before.appliedAt };
+    const entry = buildUndoEntry({ id, title }, prev, next);
+    if (entry) {
       undo.push({
-        jobId: id,
-        title,
-        // Field by field, so the closed check above narrows status to what undo can restore.
-        prev: { status: prev.status, appliedAt: prev.appliedAt },
-        next,
-        label,
+        ...entry,
         restoreLocal: () => {
           if (!alive.current) return;
           setState(prev);

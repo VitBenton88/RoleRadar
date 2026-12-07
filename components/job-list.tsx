@@ -3,34 +3,34 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, Keyboard } from "lucide-react";
+import { Check, ExternalLink } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { GovChip } from "@/components/gov-chip";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
 import { SCORE_COL, ScoreBadge } from "@/components/score-badge";
-import { ACTION_MS, useIsMac, useUndo, useUndoFlash } from "@/components/undo-provider";
+import { ACTION_MS, useUndo, useUndoFlash } from "@/components/undo-provider";
+import { useSettleRemoval } from "@/components/use-settle-removal";
 import { Button } from "@/components/ui/button";
-import { Kbd } from "@/components/ui/kbd";
 import type { JobListItem } from "@/lib/repo/jobs";
-import { applyLocal, clampFocus, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
+import { applyLocal, clampFocus, leavesList, mergeFromServer, opensForward, restoreJob } from "@/lib/job-list-state";
 import { canMarkClosed, type PatchableStatus } from "@/lib/statuses";
 import { formatDateTime, formatDay, timeAgo } from "@/lib/format";
 import { isGovJob } from "@/lib/gov";
 import { markSeen, patchStatus } from "@/lib/job-status-client";
-import { isTyping, shortcutGroups } from "@/lib/keyboard";
+import { isTyping } from "@/lib/keyboard";
 import { isFreshMatch, isPriorityJob } from "@/lib/match";
-import { undoLabel } from "@/lib/undo";
+import { buildUndoEntry } from "@/lib/undo";
 import { cn } from "@/lib/utils";
 
 /** The title link of a row: where keyboard focus goes when j/k moves, so screen readers announce the job. */
 const rowLink = (row: HTMLLIElement | null | undefined) => row?.querySelector<HTMLAnchorElement>("a[data-row-link]");
 
-/** A job marked applied stays, showing Applied, as long as its undo toast shows, then leaves lists that don't show applied jobs. */
+/**
+ * A job marked applied stays, showing Applied, as long as its undo toast shows (so the row leaves when the Undo
+ * button goes away), then leaves lists that don't show applied jobs.
+ */
 const SETTLE_MS = ACTION_MS;
-/** While the pointer or keyboard focus is on that row, wait this long and look again. */
-const SETTLE_RETRY_MS = 1000;
-const FADE_MS = 200;
 /** How long a row restored by undo stays ringed. */
 const RING_MS = 1200;
 
@@ -59,11 +59,16 @@ export function JobList({
 }) {
   const router = useRouter();
   const [jobs, setJobs] = useState(initial);
-  const [server, setServer] = useState(initial);
+  /** The `jobs` prop as of the last render: when it changes, fresh server data has arrived (see below). */
+  const [lastInitial, setLastInitial] = useState(initial);
   const [focusState, setFocus] = useState(0);
   /** The row the shortcuts act on; a refresh can shrink the list under it. */
   const focus = clampFocus(focusState, jobs.length);
   const [error, setError] = useState<string | null>(null);
+  /**
+   * Each row's <li>, by its position in `jobs` (the column-label <li> isn't registered). The array isn't trimmed
+   * when the list shrinks, so entries past the end can be stale.
+   */
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   /** Jobs changed during this visit: they stay in the list even if fresh server data no longer includes them. */
   const touched = useRef(new Set<number>());
@@ -75,86 +80,21 @@ export function JobList({
   const alive = useRef(false);
   /** The row undo just restored, ringed for a moment. */
   const [ringId, setRingId] = useState<number | null>(null);
-  /** Pending removals of rows just marked applied, and the rows fading out right now. */
-  const settleTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
-  const [leaving, setLeaving] = useState<ReadonlySet<number>>(new Set());
-  /** The latest server list, for timers that fire after it changed. */
-  const latestServer = useRef(initial);
   const ringTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const settling = useSettleRemoval({ serverJobs: lastInitial, rows, touched, setJobs, setFocus });
 
   useEffect(() => {
     alive.current = true;
-    const timers = settleTimers.current;
     return () => {
       alive.current = false;
       clearTimeout(ringTimer.current);
-      for (const t of timers.values()) clearTimeout(t);
-      timers.clear();
     };
   }, []);
 
-  useEffect(() => {
-    latestServer.current = server;
-  }, [server]);
-
-  const stopLeaving = (id: number) =>
-    setLeaving((s) => {
-      if (!s.has(id)) return s;
-      const next = new Set(s);
-      next.delete(id);
-      return next;
-    });
-
-  /** Stop a pending removal, including one already fading (an undo or key press then must leave the row visible). */
-  function cancelSettle(id: number) {
-    clearTimeout(settleTimers.current.get(id));
-    settleTimers.current.delete(id);
-    stopLeaving(id);
-  }
-
-  /** After `ms`, fade the row out and drop it if the server no longer lists it. Never while you're on that row. */
-  function scheduleSettle(id: number, ms: number) {
-    cancelSettle(id);
-    settleTimers.current.set(
-      id,
-      setTimeout(() => {
-        settleTimers.current.delete(id);
-        if (!alive.current) return;
-        const live = rows.current.filter((r): r is HTMLLIElement => r !== null && r.isConnected);
-        const at = live.findIndex((r) => r.dataset.jobId === String(id));
-        const row = live[at];
-        // Touch screens leave :hover on the last thing tapped, so only a real pointer's hover counts.
-        const hovered = window.matchMedia("(hover: hover)").matches && row?.matches(":hover");
-        if (row && (hovered || row.querySelector(":focus-visible"))) {
-          scheduleSettle(id, SETTLE_RETRY_MS);
-          return;
-        }
-        if (row && latestServer.current.some((j) => j.id === id)) {
-          // It belongs in this list (e.g. the Applied tab): nothing to remove.
-          touched.current.delete(id);
-          return;
-        }
-        setLeaving((s) => new Set(s).add(id));
-        settleTimers.current.set(
-          id,
-          setTimeout(() => {
-            settleTimers.current.delete(id);
-            if (!alive.current) return;
-            stopLeaving(id);
-            touched.current.delete(id);
-            const server = latestServer.current;
-            setJobs((js) => settle(js, server, id));
-            // Keep the shortcut focus on the same job (or the last one) once the row above it is gone.
-            if (at >= 0) setFocus((f) => (f > at ? f - 1 : Math.max(0, Math.min(f, live.length - 2))));
-          }, FADE_MS),
-        );
-      }, ms),
-    );
-  }
-
   // Fresh server data (after router.refresh or navigation) replaces the list, keeping rows you acted on.
-  if (initial !== server) {
-    setServer(initial);
+  // Adjusting state during render when a prop changes, as React recommends instead of an effect.
+  if (initial !== lastInitial) {
+    setLastInitial(initial);
     setJobs((local) => mergeFromServer(local, initial, touched.current));
   }
 
@@ -165,13 +105,15 @@ export function JobList({
   async function change(job: JobListItem, status: PatchableStatus, { implicit = false } = {}) {
     if (saving.has(job.id)) return;
     saving.add(job.id);
-    cancelSettle(job.id);
+    settling.cancel(job.id);
     const leaves = leavesList(status, queueActions);
+    // Where the row was, so a rollback or an undo puts it back in the same place.
     const index = jobs.findIndex((j) => j.id === job.id);
     setError(null);
+    // Before the save, so a refresh that lands mid-save keeps the row.
     touched.current.add(job.id);
     setJobs((js) => applyLocal(js, job.id, status, { leaves, now: Date.now() }));
-    if (leaves) setFocus((f) => Math.max(0, Math.min(f, jobs.length - 2)));
+    if (leaves) setFocus((f) => clampFocus(f, jobs.length - 1));
     const ok = implicit ? await markSeen(job.id) : await patchStatus(job.id, status);
     saving.delete(job.id);
     if (!ok) {
@@ -179,33 +121,28 @@ export function JobList({
       setError(`Couldn't save "${job.title}" as ${status}. Try again.`);
       return;
     }
-    const label = undoLabel(job.status, status, job.title);
-    if (label && job.status !== "closed") {
+    const entry = buildUndoEntry(job, job, status);
+    if (entry) {
       undo.push({
-        jobId: job.id,
-        title: job.title,
-        prev: { status: job.status, appliedAt: job.appliedAt },
-        next: status,
-        label,
+        ...entry,
         restoreLocal: () => {
           if (!alive.current) return;
-          cancelSettle(job.id);
+          settling.cancel(job.id);
+          // Touched again, so a refresh doesn't drop the restored row before the server lists it.
           touched.current.add(job.id);
           setError(null);
           setJobs((js) => restoreJob(js, job, index));
         },
       });
     }
-    if (status === "applied" && !leaves) scheduleSettle(job.id, SETTLE_MS);
+    if (status === "applied" && !leaves) settling.schedule(job.id, SETTLE_MS);
     // Other lists and counts on the page (and pages you go back to) pick up the change.
     startTransition(() => router.refresh());
   }
 
   function open(job: JobListItem, status: "seen" | "queued") {
     window.open(job.applyUrl, "_blank", "noopener,noreferrer");
-    // Opening only moves a job forward: never un-queue or un-apply it.
-    const movesForward = status === "queued" ? job.status !== "applied" && job.status !== "queued" : job.status === "new";
-    if (movesForward) void change(job, status, { implicit: status === "seen" });
+    if (opensForward(job.status, status)) void change(job, status, { implicit: status === "seen" });
   }
 
   function toggleApplied(job: JobListItem) {
@@ -221,6 +158,13 @@ export function JobList({
     if (canMarkClosed(job.status)) void change(job, "closed");
   }
 
+  /** Move keyboard focus to row `i`'s title link, so screen readers announce the job, and scroll it into view. */
+  function focusRow(i: number) {
+    const row = rows.current[i];
+    rowLink(row)?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "nearest" });
+  }
+
   // After an undo, the first list showing the restored job highlights its row and puts focus there.
   useEffect(() => {
     if (!flash) return;
@@ -231,15 +175,15 @@ export function JobList({
       if (!undo.claimFlash(flash.token)) return;
       if (keyboard) setFocus(i);
       setRingId(flash.jobId);
-      const row = rows.current[i];
-      rowLink(row)?.focus({ preventScroll: true });
-      row?.scrollIntoView({ block: "nearest" });
+      focusRow(i);
       clearTimeout(ringTimer.current);
       ringTimer.current = setTimeout(() => setRingId((id) => (id === flash.jobId ? null : id)), RING_MS);
     });
     return () => cancelAnimationFrame(frame);
   }, [undo, flash, jobs, keyboard]);
 
+  // No dependency array on purpose: the handler uses the latest jobs, focus and change(), so it's re-attached
+  // after each render instead of keeping refs in sync. Adding a listener is cheap.
   useEffect(() => {
     if (!keyboard) return;
     const onKey = (e: KeyboardEvent) => {
@@ -248,11 +192,9 @@ export function JobList({
       const job = jobs[focus];
       const move = (to: number) => {
         e.preventDefault();
-        const next = Math.max(0, Math.min(jobs.length - 1, to));
+        const next = clampFocus(to, jobs.length);
         setFocus(next);
-        const row = rows.current[next];
-        rowLink(row)?.focus({ preventScroll: true });
-        row?.scrollIntoView({ block: "nearest" });
+        focusRow(next);
       };
       if (e.key === "j") move(focus + 1);
       else if (e.key === "k") move(focus - 1);
@@ -309,7 +251,7 @@ export function JobList({
             onFocus={() => keyboard && focus !== i && setFocus(i)}
             className={cn(
               "group flex items-center gap-3 py-3 transition-[color,background-color,box-shadow,opacity] duration-200 motion-reduce:transition-none sm:gap-4",
-              leaving.has(job.id) && "pointer-events-none opacity-0",
+              settling.leaving.has(job.id) && "pointer-events-none opacity-0",
               ringId === job.id && "ring-2 ring-emerald-500/50 ring-inset",
               // Priority rows: a real 4px violet border (the emerald focus stripe is an inset shadow, so both show),
               // with 4px less left padding so the content doesn't shift.
@@ -347,7 +289,7 @@ export function JobList({
               href={job.applyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => job.status === "new" && void change(job, "seen", { implicit: true })}
+              onClick={() => opensForward(job.status, "seen") && void change(job, "seen", { implicit: true })}
               aria-label={`Open ${job.title} at ${job.company}`}
               className="hidden rounded-md p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:inline-flex"
             >
@@ -456,26 +398,5 @@ function AppliedButton({ applied, title, onToggle }: { applied: boolean; title: 
       </span>
       <span className="hidden min-w-[4.75rem] text-left whitespace-nowrap sm:inline">{applied ? "Applied" : "Mark applied"}</span>
     </button>
-  );
-}
-
-export function ShortcutHint() {
-  const groups = shortcutGroups(useIsMac());
-  return (
-    <div className="hidden shrink-0 items-center gap-2.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs text-foreground/80 shadow-xs sm:flex">
-      <Keyboard aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <ul aria-label="Keyboard shortcuts" className="flex items-center gap-2.5">
-        {groups.map((g) => (
-          <li key={g.label} className="flex items-center gap-3 border-l border-border pl-2.5 first-of-type:border-l-0 first-of-type:pl-0">
-            {g.keys.map(([k, action]) => (
-              <span key={k} className="flex items-center gap-1.5 whitespace-nowrap">
-                <Kbd>{k}</Kbd>
-                {action}
-              </span>
-            ))}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

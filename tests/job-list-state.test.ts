@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyLocal, clampFocus, leavesList, mergeFromServer, restoreJob, settle } from "@/lib/job-list-state";
+import { applyLocal, clampFocus, leavesList, mergeFromServer, opensForward, restoreJob, settle } from "@/lib/job-list-state";
 
 type J = { id: number; status: string; appliedAt: number | null; title: string };
 const job = (id: number, status = "new", title = `Job ${id}`): J => ({ id, status, appliedAt: null, title });
@@ -114,5 +114,18 @@ describe("clampFocus", () => {
 
   it("is 0 for an empty list", () => {
     expect(clampFocus(4, 0)).toBe(0);
+  });
+});
+
+describe("opensForward", () => {
+  it("marks only a new job read when opened", () => {
+    expect(opensForward("new", "seen")).toBe(true);
+    expect(opensForward("queued", "seen")).toBe(false);
+  });
+
+  it("queues anything not already queued or applied", () => {
+    expect(opensForward("seen", "queued")).toBe(true);
+    expect(opensForward("queued", "queued")).toBe(false);
+    expect(opensForward("applied", "queued")).toBe(false);
   });
 });

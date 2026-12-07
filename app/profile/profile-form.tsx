@@ -50,7 +50,7 @@ export function ProfileForm({ initial }: { initial: Profile | null }) {
     }
   }
 
-  const p = initial;
+  const saved = initial;
   return (
     <Card>
       <CardHeader>
@@ -63,23 +63,23 @@ export function ProfileForm({ initial }: { initial: Profile | null }) {
           onChange={() => status.kind === "saved" && setStatus({ kind: "idle" })}
           className="grid gap-5 sm:grid-cols-2"
         >
-          <Field name="fullName" label="Full name" defaultValue={p?.fullName} autoComplete="name" />
-          <Field name="email" label="Email" type="email" defaultValue={p?.email} autoComplete="email" />
-          <Field name="phone" label="Phone" type="tel" defaultValue={p?.phone} autoComplete="tel" />
-          <Field name="location" label="Location" defaultValue={p?.location} placeholder="Fort Lauderdale, FL" />
-          <Field name="workAuth" label="Work authorization" defaultValue={p?.workAuth} placeholder="US citizen" />
+          <Field name="fullName" label="Full name" defaultValue={saved?.fullName} autoComplete="name" />
+          <Field name="email" label="Email" type="email" defaultValue={saved?.email} autoComplete="email" />
+          <Field name="phone" label="Phone" type="tel" defaultValue={saved?.phone} autoComplete="tel" />
+          <Field name="location" label="Location" defaultValue={saved?.location} placeholder="Fort Lauderdale, FL" />
+          <Field name="workAuth" label="Work authorization" defaultValue={saved?.workAuth} placeholder="US citizen" />
           <Field
             name="salaryMin"
             label="Minimum salary (USD)"
             type="number"
             inputMode="numeric"
-            defaultValue={p?.salaryMin?.toString()}
+            defaultValue={saved?.salaryMin?.toString()}
           />
           {LINK_KEYS.map((k) => (
-            <Field key={k} name={`link_${k}`} label={k[0].toUpperCase() + k.slice(1)} type="url" defaultValue={p?.links?.[k]} />
+            <Field key={k} name={`link_${k}`} label={k[0].toUpperCase() + k.slice(1)} type="url" defaultValue={saved?.links?.[k]} />
           ))}
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" name="needsSponsorship" defaultChecked={p?.needsSponsorship} className="size-4 accent-emerald-500" />
+            <input type="checkbox" name="needsSponsorship" defaultChecked={saved?.needsSponsorship} className="size-4 accent-emerald-500" />
             I need visa sponsorship
           </label>
           <div className="flex items-center gap-3 sm:col-span-2">
