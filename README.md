@@ -137,6 +137,13 @@ The worker doesn't reload code changes, so restart it after pulling updates. Mig
 ## Where your data lives
 
 - **Database and resume:** `~/Library/Application Support/RoleRadar/` on macOS, `data/` elsewhere. On a Mac they're kept out of the repo because Desktop and Documents are often synced by iCloud, and iCloud syncing a database while it's open can corrupt it.
+- **Repo in an iCloud folder:** iCloud also syncs `.next`, and its duplicate files (`… 2.js`) can break the dev server with a `ChunkLoadError`. iCloud skips anything named `*.nosync`, so with `npm run dev:all` stopped, keep `.next` there behind a symlink:
+
+  ```bash
+  rm -rf .next && mkdir .next.nosync && ln -s .next.nosync .next
+  ```
+
+  Leave `node_modules` a real folder: Turbopack follows a symlink to its real path, stops treating the packages as `node_modules`, and every page fails.
 - **Backups:** every night at 3:30am (and when the worker starts, if today's is missing), a checked snapshot goes to `~/Documents/RoleRadar Backups/` as `roleradar-YYYY-MM-DD.db`, with a dated copy of your resume (`resume-YYYY-MM-DD.pdf`). The last 7 of each are kept, readable only by your user account. Before applying new migrations, the app also saves `pre-migrate-<timestamp>-<pid>.db` there (the last 3 are kept). To restore any of them, stop the app and copy it over `roleradar.db`, deleting the `-wal` and `-shm` files next to it.
 - **Upkeep:** at 3am the worker prunes old activity and runs, compacts the database's write-ahead log and runs a quick integrity check. A problem with either shows up in the activity log.
 

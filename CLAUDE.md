@@ -70,7 +70,7 @@ Undo (Cmd/Ctrl+Z, plus a toast): `components/undo-provider.tsx`, mounted in the 
 - Shared test helpers are in `tests/helpers/` (`testDb`, `makeJob`/`idsByTitle`/`scoreRow`, `tempDirs`, fetch stubs).
 - Component tests live in `tests/components/*.test.tsx`. Each file starts with `// @vitest-environment jsdom` (the default is node), mocks `next/navigation` (and `next/link`, `@/lib/job-status-client` as needed), and calls `cleanup()` in `afterEach`, since Vitest globals are off. jsdom has no `scrollIntoView` or `EventSource`: stub them.
 - Running `sqlite3` against a database path that doesn't exist creates an empty file. Point it at the Application Support database, and don't use `-readonly` (WAL mode).
-- The repo is on the iCloud-synced Desktop, so `* 2.*` duplicate files can appear. They're gitignored and safe to delete once you've checked that the original exists.
+- The repo is on the iCloud-synced Desktop, so `* 2.*` duplicate files can appear. They're gitignored and safe to delete once you've checked that the original exists. `.next` is a symlink to `.next.nosync`, which iCloud skips; keep it that way. Don't do the same to `node_modules`: Turbopack resolves the symlink's real path, stops treating packages as `node_modules`, and every page 500s.
 - The project doesn't use Prettier. Don't reformat files.
 - Free-tier limits: Gemini is about 5 requests a minute with a daily cap per model, and JSearch allows 200 requests a month (it stops at 190). Avoid test runs against the real network that spend quota.
 

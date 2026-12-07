@@ -3,6 +3,8 @@
 
 # dependencies
 /node_modules
+# iCloud skips anything named *.nosync: .next is a symlink to .next.nosync (see README)
+/*.nosync
 /.pnp
 .pnp.*
 .yarn/*
@@ -15,7 +17,7 @@
 /coverage
 
 # next.js
-/.next/
+/.next
 /out/
 
 # production

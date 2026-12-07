@@ -19,6 +19,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".superpowers/**",
     ".playwright-mcp/**",
+    // .next.nosync: where the .next symlink points, so iCloud skips it (see README).
+    "*.nosync/**",
   ]),
 ]);
 
