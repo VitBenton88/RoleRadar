@@ -16,31 +16,35 @@ type Toast = { id: number; text: string; undoable: boolean; ms: number };
 /** The job undo just restored: the first list showing it claims the token, then highlights and focuses its row. */
 type Flash = { jobId: number; token: number };
 
-type UndoContext = {
+/**
+ * The undo actions. They never change after mount, so components that only push or save don't re-render
+ * when the toast or the flash changes: those have their own contexts below.
+ */
+type UndoActions = {
   /** Record a saved, undoable change (call after the server confirmed it). */
-  push: (entry: Omit<UndoEntry, "key">) => void;
+  push: (entry: UndoEntry) => void;
   /** Jobs with a save in flight, shared by every list on the page so one job can't be saved twice at once. */
   saving: Set<number>;
-  flash: Flash | null;
+  /** True for the first list to ask about this flash; several lists can show the job, but only one takes focus. */
   claimFlash: (token: number) => boolean;
   undo: () => Promise<void>;
-  toast: Toast | null;
-  closeToast: () => void;
 };
 
-const fallback: UndoContext = {
+type ToastState = { toast: Toast | null; closeToast: () => void };
+
+const ActionsCtx = createContext<UndoActions>({
   push: () => {},
   saving: new Set(),
-  flash: null,
   claimFlash: () => false,
   undo: async () => {},
-  toast: null,
-  closeToast: () => {},
-};
+});
+const FlashCtx = createContext<Flash | null>(null);
+const ToastCtx = createContext<ToastState>({ toast: null, closeToast: () => {} });
 
-const Ctx = createContext<UndoContext>(fallback);
-
-export const useUndo = () => useContext(Ctx);
+export const useUndo = () => useContext(ActionsCtx);
+/** The job undo just restored, for the lists to highlight. */
+export const useUndoFlash = () => useContext(FlashCtx);
+const useUndoToast = () => useContext(ToastCtx);
 
 const platform = () =>
   (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform || navigator.platform;
@@ -59,7 +63,8 @@ export function useIsMac(): boolean {
 export function UndoProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const stack = useRef<UndoEntry[]>([]);
-  const nextKey = useRef(0);
+  /** Toast ids and flash tokens: each one new, so a stale timer or claim can't match it. */
+  const nextId = useRef(0);
   const running = useRef(false);
   const claimed = useRef(-1);
   const [saving] = useState(() => new Set<number>());
@@ -67,12 +72,12 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
   const [flash, setFlash] = useState<Flash | null>(null);
 
   const show = useCallback((text: string, undoable: boolean, ms: number) => {
-    setToast({ id: ++nextKey.current, text, undoable, ms });
+    setToast({ id: ++nextId.current, text, undoable, ms });
   }, []);
 
   const push = useCallback(
-    (entry: Omit<UndoEntry, "key">) => {
-      stack.current = pushEntry(stack.current, { ...entry, key: ++nextKey.current });
+    (entry: UndoEntry) => {
+      stack.current = pushEntry(stack.current, entry);
       show(entry.label, true, ACTION_MS);
     },
     [show],
@@ -93,7 +98,7 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
 
     if (result === "ok") {
       entry.restoreLocal?.();
-      const token = ++nextKey.current;
+      const token = ++nextId.current;
       setFlash({ jobId: entry.jobId, token });
       setTimeout(() => setFlash((f) => (f?.token === token ? null : f)), FLASH_MS);
       show(restoredLabel(entry.title, stack.current.length), false, RESTORED_MS);
@@ -126,16 +131,21 @@ export function UndoProvider({ children }: { children: React.ReactNode }) {
 
   const closeToast = useCallback(() => setToast(null), []);
 
-  const value = useMemo(
-    () => ({ push, saving, flash, claimFlash, undo, toast, closeToast }),
-    [push, saving, flash, claimFlash, undo, toast, closeToast],
+  const actions = useMemo(() => ({ push, saving, claimFlash, undo }), [push, saving, claimFlash, undo]);
+  const toastState = useMemo(() => ({ toast, closeToast }), [toast, closeToast]);
+  return (
+    <ActionsCtx.Provider value={actions}>
+      <FlashCtx.Provider value={flash}>
+        <ToastCtx.Provider value={toastState}>{children}</ToastCtx.Provider>
+      </FlashCtx.Provider>
+    </ActionsCtx.Provider>
   );
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 /** The undo toast: always-mounted live region; one message at a time, paused while hovered or focused. */
 export function UndoToast() {
-  const { toast, closeToast, undo } = useUndo();
+  const { toast, closeToast } = useUndoToast();
+  const { undo } = useUndo();
   const mac = useIsMac();
 
   return (

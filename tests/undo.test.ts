@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isMacPlatform, isUndoKey, popEntry, pushEntry, restoredLabel, undoKeyLabel, undoLabel } from "@/lib/undo";
 
-const entry = (jobId: number) => ({ key: jobId, jobId });
+const entry = (jobId: number) => ({ jobId });
 
 describe("undo stack", () => {
   it("keeps the newest last and drops the oldest past the cap", () => {

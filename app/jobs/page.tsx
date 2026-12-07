@@ -36,21 +36,22 @@ async function Feed({ searchParams }: { searchParams: Promise<Params> }) {
       {view === "applied" ? (
         <AppliedResults db={db} now={now} params={params} all={applied} />
       ) : (
-        <Results db={db} now={now} params={params} />
+        <Results db={db} now={now} params={params} all={active} />
       )}
     </div>
   );
 }
 
-/** The All jobs tab: everything that passed the filters, best match first, with search, location, score and status filters. */
-async function Results({ db, now, params }: { db: Db; now: number; params: Params }) {
-  const filters = parseJobFilters(params);
-  // The page depends on the total, so the list waits for the count.
-  const win = pageWindow(await countJobs(db, filters), parsePage(params), LIST_PAGE_SIZE);
-  const jobs = await listJobs(db, { ...filters, limit: LIST_PAGE_SIZE, offset: win.offset });
-  const value = (k: string) => (Array.isArray(params[k]) ? params[k]![0] : (params[k] as string | undefined)) ?? "";
+/** The All jobs tab: everything that passed the filters, best match first, with search, location, score and status filters. `all` is the unfiltered total. */
+async function Results({ db, now, params, all }: { db: Db; now: number; params: Params; all: number }) {
+  const value = (k: string) => first(params[k]) ?? "";
   const filterKeys = ["q", "loc", "minScore", "status"];
-  const filtered = filterKeys.some((k) => value(k).trim() !== "");
+  const filtered = filterKeys.some((k) => value(k) !== "");
+  const filters = parseJobFilters(params);
+  // With no filters the tab's own count is the total. The page depends on the total, so the list waits for it.
+  const total = filtered ? await countJobs(db, filters) : all;
+  const win = pageWindow(total, parsePage(params), LIST_PAGE_SIZE);
+  const jobs = await listJobs(db, { ...filters, limit: LIST_PAGE_SIZE, offset: win.offset });
 
   return (
     <div className="space-y-4">

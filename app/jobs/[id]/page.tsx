@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { GovChip } from "@/components/gov-chip";
@@ -14,16 +14,20 @@ import { timeAgo } from "@/lib/format";
 import { isGovJob } from "@/lib/gov";
 import { isFreshMatch, isPriorityJob } from "@/lib/match";
 import { tidyDescription } from "@/lib/pipeline/normalize";
-import { getJob } from "@/lib/repo/jobs";
+import { getJob, parseJobId } from "@/lib/repo/jobs";
 import { cn } from "@/lib/utils";
 import { AppliedToggle } from "./applied-toggle";
 import { ClosedToggle } from "./closed-toggle";
 import { MarkSeen } from "./mark-seen";
 
+/** The job for a URL id, read once per request: the page and its metadata share this result. */
+const loadJob = cache(async (rawId: string) => {
+  const id = parseJobId(rawId);
+  return id === null ? null : getJob(await appDb(), id);
+});
+
 async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
-  const id = Number((await params).id);
-  if (!Number.isInteger(id)) notFound();
-  const job = await getJob(await appDb(), id);
+  const job = await loadJob((await params).id);
   if (!job) notFound();
   const now = await requestNow();
   const priority = isPriorityJob(job, now);
@@ -122,8 +126,7 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
 
 /** The tab shows which job this is; an unknown id falls back to the layout's default title. */
 export async function generateMetadata({ params }: PageProps<"/jobs/[id]">): Promise<Metadata> {
-  const id = Number((await params).id);
-  const job = Number.isInteger(id) ? await getJob(await appDb(), id) : null;
+  const job = await loadJob((await params).id);
   return job ? { title: `${job.title} at ${job.company}` } : {};
 }
 

@@ -9,7 +9,7 @@ import { GovChip } from "@/components/gov-chip";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
 import { SCORE_COL, ScoreBadge } from "@/components/score-badge";
-import { ACTION_MS, useIsMac, useUndo } from "@/components/undo-provider";
+import { ACTION_MS, useIsMac, useUndo, useUndoFlash } from "@/components/undo-provider";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import type { JobListItem } from "@/lib/repo/jobs";
@@ -68,6 +68,7 @@ export function JobList({
   /** Jobs changed during this visit: they stay in the list even if fresh server data no longer includes them. */
   const touched = useRef(new Set<number>());
   const undo = useUndo();
+  const flash = useUndoFlash();
   /** One save per job at a time (shared with every list on the page), so quick double toggles can't land out of order. */
   const saving = undo.saving;
   /** Undo can fire after this list is gone (e.g. its section emptied); then it must not touch state. */
@@ -222,11 +223,12 @@ export function JobList({
 
   // After an undo, the first list showing the restored job highlights its row and puts focus there.
   useEffect(() => {
-    const flash = undo.flash;
     if (!flash) return;
     const i = jobs.findIndex((j) => j.id === flash.jobId);
-    if (i < 0 || !undo.claimFlash(flash.token)) return;
+    if (i < 0) return;
+    // Claimed inside the frame: if this effect re-runs first, the cancelled frame hasn't used up the claim.
     const frame = requestAnimationFrame(() => {
+      if (!undo.claimFlash(flash.token)) return;
       if (keyboard) setFocus(i);
       setRingId(flash.jobId);
       const row = rows.current[i];
@@ -236,7 +238,7 @@ export function JobList({
       ringTimer.current = setTimeout(() => setRingId((id) => (id === flash.jobId ? null : id)), RING_MS);
     });
     return () => cancelAnimationFrame(frame);
-  }, [undo, jobs, keyboard]);
+  }, [undo, flash, jobs, keyboard]);
 
   useEffect(() => {
     if (!keyboard) return;

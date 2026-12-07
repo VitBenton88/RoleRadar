@@ -4,7 +4,9 @@ import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTION_MS, UndoProvider, UndoToast, useUndo } from "@/components/undo-provider";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// One router for every call, as Next's is: a new object each render would make the undo actions look changed.
+const router = vi.hoisted(() => ({ refresh: () => {} }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/job-status-client", () => ({
   restoreStatus: vi.fn(async () => "ok"),
   patchStatus: vi.fn(),
@@ -60,5 +62,28 @@ describe("UndoToast", () => {
     act(() => button.blur());
     act(() => vi.advanceTimersByTime(ACTION_MS));
     expect(screen.queryByText('Marked "Dev" applied')).toBeNull();
+  });
+});
+
+describe("UndoProvider", () => {
+  it("doesn't re-render components that only use the actions when the toast changes", () => {
+    let renders = 0;
+    function ActionsOnly() {
+      useUndo();
+      renders++;
+      return null;
+    }
+    render(
+      <UndoProvider>
+        <ActionsOnly />
+        <Saved />
+        <UndoToast />
+      </UndoProvider>,
+    );
+    const afterMount = renders;
+    expect(screen.getByText('Marked "Dev" applied')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(ACTION_MS));
+    expect(screen.queryByText('Marked "Dev" applied')).toBeNull();
+    expect(renders).toBe(afterMount);
   });
 });

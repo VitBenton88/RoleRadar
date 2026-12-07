@@ -185,6 +185,12 @@ export async function countJobs(db: Db, opts: ListJobsOptions = {}): Promise<num
   return row?.n ?? 0;
 }
 
+/** A job id from a URL segment, or null when it isn't a whole number. */
+export function parseJobId(raw: string): number | null {
+  const id = Number(raw);
+  return Number.isInteger(id) ? id : null;
+}
+
 export async function getJob(db: Db, id: number): Promise<JobWithScore | null> {
   const [row] = await db
     .select({ ...getTableColumns(jobs), ...withScore })

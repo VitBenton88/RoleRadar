@@ -1,10 +1,9 @@
 /** Pure pieces of Cmd/Ctrl+Z undo for job status changes (the provider is components/undo-provider.tsx). */
 import type { JobStatus, PatchableStatus, RestorableStatus } from "@/lib/statuses";
 
-export const UNDO_LIMIT = 10;
+const UNDO_LIMIT = 10;
 
 export type UndoEntry = {
-  key: number;
   jobId: number;
   title: string;
   /** What the job was before the action: undo puts it back exactly. */

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { companies, jobs, scores, type JobStatus } from "@/lib/db/schema";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
-import { closeJob, closeMissingJobs, countJobs, getJob, listJobs, markSeen, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
+import { closeJob, closeMissingJobs, countJobs, getJob, listJobs, markSeen, parseJobId, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { testDb } from "../helpers/db";
 
 function job(over: Partial<NormalizedJob> = {}): NormalizedJob & { locClass: "remote_us" } {
@@ -436,5 +436,13 @@ describe("closeMissingJobs", () => {
   it("leaves other companies' jobs alone", async () => {
     const { db } = await board();
     expect(await closeMissingJobs(db, 8, [])).toBe(0);
+  });
+});
+
+describe("parseJobId", () => {
+  it("reads a whole number and rejects anything else", () => {
+    expect(parseJobId("42")).toBe(42);
+    expect(parseJobId("4.2")).toBeNull();
+    expect(parseJobId("abc")).toBeNull();
   });
 });
