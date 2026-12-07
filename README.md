@@ -147,7 +147,7 @@ The worker doesn't reload code changes, so restart it after pulling updates. Mig
   - Gemini's daily caps are small, so scoring can pause until midnight Pacific.
   - JSearch allows about 200 requests a month. RoleRadar uses about 155 and stops at 190.
 - **Privacy:** scoring sends your resume text and job descriptions to Google. On the free tier, Google may use that data to improve its products. USAJOBS receives your registered email with each request, because its API requires it. The database, resume and `.env.local` are never committed.
-- **Security:** the app only answers to `127.0.0.1`/`localhost` (blocking DNS-rebinding tricks), refuses changes sent from other websites, can't be framed by another page, and only keeps `http(s)` apply links. Job text is fenced off in the scoring prompt so a posting can't instruct the model.
+- **Security:** the app only answers to `127.0.0.1`/`localhost` (blocking DNS-rebinding tricks), refuses changes sent from other websites or from other apps on your machine (such as another dev server on a different port), can't be framed by another page, and only keeps `http(s)` apply links. Job text is fenced off in the scoring prompt so a posting can't instruct the model.
 - **LinkedIn and Indeed are never scraped.** They're reached only through JSearch.
 - **Applying is manual for now.** Prefilled applications and auto-apply are designed but not built.
 
