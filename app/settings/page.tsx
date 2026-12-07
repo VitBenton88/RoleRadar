@@ -1,10 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { appDb } from "@/lib/db/app";
 import { getSourceSettings } from "@/lib/repo/settings";
 import { SOURCE_CATALOG } from "@/lib/source-catalog";
 import { SourcesCard } from "./sources-card";
 
-export const metadata = { title: "Settings" };
+export const metadata: Metadata = { title: "Settings" };
 
 async function SettingsContent() {
   const all = await getSourceSettings(await appDb());

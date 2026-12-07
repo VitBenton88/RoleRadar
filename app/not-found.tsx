@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { jobViewHref } from "@/lib/job-views";
 
 export default function NotFound() {
   return (
@@ -10,7 +11,7 @@ export default function NotFound() {
           Back to the dashboard
         </Link>{" "}
         ·{" "}
-        <Link href="/jobs?view=all" className="underline underline-offset-4">
+        <Link href={jobViewHref("all")} className="underline underline-offset-4">
           All jobs
         </Link>
       </p>

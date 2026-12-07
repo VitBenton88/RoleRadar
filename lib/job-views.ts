@@ -1,5 +1,6 @@
-/** The Jobs page's two feeds, chosen by ?view=: the jobs you've applied to (the default), or every job that passed the filters. */
 import { first, type Params } from "@/lib/paging";
+
+// The Jobs page's two feeds, chosen by ?view=: the jobs you've applied to (the default), or every job that passed the filters.
 
 /** In tab order: Applied first, as it's the default. */
 export const JOB_VIEWS = ["applied", "all"] as const;

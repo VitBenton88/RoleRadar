@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AlertTriangle, CircleX, Info } from "lucide-react";
@@ -9,7 +10,7 @@ import { pageHref, pageWindow, parsePage, type Params } from "@/lib/paging";
 import { countEvents, EVENT_RETENTION_DAYS, listEvents } from "@/lib/repo/events";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Activity" };
+export const metadata: Metadata = { title: "Activity" };
 
 const PAGE_SIZE = 20;
 

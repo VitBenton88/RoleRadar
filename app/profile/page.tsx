@@ -1,10 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { appDb } from "@/lib/db/app";
 import { getProfile } from "@/lib/repo/profile";
 import { ProfileForm } from "./profile-form";
 import { ResumeUpload } from "./resume-upload";
 
-export const metadata = { title: "Profile" };
+export const metadata: Metadata = { title: "Profile" };
 
 async function ProfileContent() {
   const profile = await getProfile(await appDb());
