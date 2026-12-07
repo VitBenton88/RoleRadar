@@ -1,11 +1,11 @@
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
-import { getDb, isMigrationRace, maintainDb, migrate } from "@/lib/db/client";
+import { checkIntegrity, getDb, isMigrationRace, maintainDb, migrate } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { jobs } from "@/lib/db/schema";
 import { upsertJobs } from "@/lib/repo/jobs";
@@ -108,5 +108,73 @@ describe("indexes", () => {
       sql`EXPLAIN QUERY PLAN UPDATE jobs SET status = 'closed' WHERE company_id = 1 AND status IN ('new', 'seen')`,
     );
     expect(plan.map((p) => p.detail).join(" ")).toMatch(/jobs_company_status/);
+  });
+});
+
+describe("maintainDb result", () => {
+  it("reports a checkpoint that finished", async () => {
+    const file = path.join(tempDir(), "ok.db");
+    const db = drizzle(createClient({ url: `file:${file}` }), { schema });
+    await migrate(db);
+    expect(await maintainDb(db)).toEqual({ checkpointBusy: false });
+  });
+});
+
+describe("checkIntegrity", () => {
+  it("is ok for a healthy database", async () => {
+    expect(await checkIntegrity(await testDb())).toBe("ok");
+  });
+});
+
+describe("migrate's safety copy", () => {
+  /** A copy of the migrations folder with only the first `n` migrations, to build an older database. */
+  function olderMigrations(n: number) {
+    const folder = path.join(tempDir(), "drizzle");
+    cpSync(path.join(process.cwd(), "drizzle"), folder, { recursive: true });
+    const journalFile = path.join(folder, "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalFile, "utf8"));
+    journal.entries = journal.entries.slice(0, n);
+    writeFileSync(journalFile, JSON.stringify(journal));
+    return folder;
+  }
+  const copies = (dir: string) => readdirSync(dir).filter((f) => f.startsWith("pre-migrate-"));
+
+  it("snapshots the database before applying pending migrations", async () => {
+    const file = path.join(tempDir(), "old.db");
+    const backups = tempDir();
+    const db = drizzle(createClient({ url: `file:${file}` }), { schema });
+    await migrate(db, { migrationsFolder: olderMigrations(2) });
+    await db.run(sql`INSERT INTO companies (name, ats, slug) VALUES ('Acme', 'greenhouse', 'acme')`);
+
+    await migrate(db, { safetyCopyDir: backups, now: 1_000 });
+    const [copy] = copies(backups);
+    expect(copy).toMatch(/^pre-migrate-1000-\d+\.db$/);
+    expect(statSync(path.join(backups, copy)).mode & 0o777).toBe(0o600);
+
+    // The copy has the data, from before the migrations ran (no applied_at column yet).
+    const old = createClient({ url: `file:${path.join(backups, copy)}` });
+    const columns = (await old.execute("PRAGMA table_info(jobs)")).rows.map((r) => r.name);
+    const companies = (await old.execute("SELECT count(*) AS n FROM companies")).rows[0].n;
+    old.close();
+    expect(columns).not.toContain("applied_at");
+    expect(Number(companies)).toBe(1);
+  });
+
+  it("makes no copy when nothing is pending, or for a brand-new database", async () => {
+    const backups = tempDir();
+    const db = drizzle(createClient({ url: `file:${path.join(tempDir(), "new.db")}` }), { schema });
+    await migrate(db, { safetyCopyDir: backups });
+    await migrate(db, { safetyCopyDir: backups });
+    expect(copies(backups)).toEqual([]);
+  });
+
+  it("keeps only the newest 3 copies", async () => {
+    const backups = tempDir();
+    for (let i = 0; i < 5; i++) {
+      const db = drizzle(createClient({ url: `file:${path.join(tempDir(), `old${i}.db`)}` }), { schema });
+      await migrate(db, { migrationsFolder: olderMigrations(2) });
+      await migrate(db, { safetyCopyDir: backups, now: 1_000 + i });
+    }
+    expect(copies(backups).map((f) => f.split("-")[2])).toEqual(["1002", "1003", "1004"]);
   });
 });

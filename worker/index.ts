@@ -3,7 +3,7 @@ import { schedule } from "node-cron";
 import { createActivityLog, describeRun, describeScore } from "@/lib/activity";
 import { errorMessage } from "@/lib/errors";
 import { backupDb } from "@/lib/db/backup";
-import { getDb, maintainDb, migrate } from "@/lib/db/client";
+import { checkIntegrity, getDb, maintainDb, migrate } from "@/lib/db/client";
 import { backupDir, resumeFile } from "@/lib/paths";
 import type { RunResult } from "@/lib/repo/runs";
 import { createRunner } from "@/lib/pipeline/runner";
@@ -56,7 +56,7 @@ async function afterRun(result: RunResult): Promise<void> {
 }
 
 async function main() {
-  await migrate(db);
+  await migrate(db, { safetyCopyDir: backupDir() });
   const seeds = JSON.parse(readFileSync("data/seed-companies.json", "utf8")) as SeedCompany[];
   const added = await seedCompanies(db, seeds);
   if (added) log(`seeded ${added} companies`);
@@ -115,7 +115,20 @@ async function main() {
     if (removed) log(`pruned ${removed} activity entries older than ${EVENT_RETENTION_DAYS} days`);
     const oldRuns = await pruneRuns(db).catch(() => 0);
     if (oldRuns) log(`pruned ${oldRuns} source runs older than ${RUN_RETENTION_DAYS} days`);
-    await maintainDb(db).catch((err) => log("database maintenance failed:", err));
+    const maintained = await maintainDb(db).catch((err) => log("database maintenance failed:", err));
+    if (maintained?.checkpointBusy) {
+      log("write-ahead log checkpoint was blocked by a reader; it'll be retried tomorrow");
+      await record({ kind: "worker", level: "warn", message: "Database upkeep couldn't fold the write-ahead log back in (a reader was busy). It retries nightly." });
+    }
+    const integrity = await checkIntegrity(db).catch((err) => `check failed to run: ${errorMessage(err)}`);
+    if (integrity !== "ok") {
+      log("database integrity check:", integrity);
+      await record({
+        kind: "worker",
+        level: "error",
+        message: `Database integrity check found problems: ${integrity.slice(0, 300)}. Consider restoring from a backup.`,
+      });
+    }
   };
   await prune();
   schedule("0 3 * * *", () => void prune());

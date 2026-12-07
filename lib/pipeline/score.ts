@@ -107,7 +107,7 @@ async function scoreBatch(
         redFlags: fit.redFlags,
         salary: fit.salary,
         model: llm.name,
-        createdAt: Date.now(),
+        createdAt: opts.now ?? Date.now(),
       }).onConflictDoNothing();
       result.scored++;
     } catch (err) {

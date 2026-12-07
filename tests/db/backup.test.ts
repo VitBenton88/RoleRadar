@@ -93,6 +93,16 @@ describe("backupDb", () => {
   });
 });
 
+describe("backupDb leftovers", () => {
+  it("removes half-written files a crash left on earlier days", async () => {
+    const db = await testDb();
+    const dir = tempDir();
+    for (const f of ["roleradar-2026-11-01.db.partial", "resume-2026-11-01.pdf.partial", "notes.txt"]) writeFileSync(path.join(dir, f), "x");
+    await backupDb(db, { dir, now: NOV_30 });
+    expect(readdirSync(dir).sort()).toEqual(["notes.txt", "roleradar-2026-11-30.db"]);
+  });
+});
+
 describe("moveDatabase", () => {
   async function oldSetup() {
     const from = path.join(tempDir(), "roleradar.db");
