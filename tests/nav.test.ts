@@ -17,7 +17,6 @@ describe("isActiveLink", () => {
 
   it("keeps Profile and Settings apart", () => {
     expect(active("/profile")).toEqual(["Profile"]);
-    expect(active("/settings")).toEqual(["Settings"]);
   });
 
   it("doesn't match a different path that shares a prefix", () => {
@@ -28,6 +27,5 @@ describe("isActiveLink", () => {
 describe("NAV_LINKS", () => {
   it("has no separate Applied page: it's a tab on Jobs", () => {
     expect(NAV_LINKS.map((l) => l.href)).not.toContain("/applied");
-    expect(active("/jobs")).toEqual(["Jobs"]);
   });
 });

@@ -88,30 +88,16 @@ describe("scorePending", () => {
     expect(await scorePending(db, good)).toMatchObject({ scored: 1 });
   });
 
-  it("stops the batch on a rate-limit error instead of burning through the rest", async () => {
+  it.each([
+    ["rate limited (429)", "got status: 429 Too Many Requests. RESOURCE_EXHAUSTED", "rate_limited"],
+    ["overloaded (503)", '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}', "unavailable"],
+    ["out of daily quota", "All Gemini models used up today's free quota (GenerateRequestsPerDayPerProjectPerModel)", "daily_quota"],
+  ] as const)("stops the batch instead of burning through the rest when %s", async (_, message, skipped) => {
     const db = await dbWithResume();
     await upsertJobs(db, [job("A Frontend"), job("B Frontend"), job("C Frontend")]);
-    const limited = fakeLlm(() => new Error("got status: 429 Too Many Requests. RESOURCE_EXHAUSTED"));
-    expect(await scorePending(db, limited)).toEqual({ scored: 0, skipped: "rate_limited", failed: 1 });
-    expect(limited.calls).toHaveLength(1);
-  });
-
-  it("stops the batch when the model is overloaded (503), like a rate limit", async () => {
-    const db = await dbWithResume();
-    await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
-    const overloaded = fakeLlm(
-      () => new Error('{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}'),
-    );
-    expect(await scorePending(db, overloaded)).toEqual({ scored: 0, skipped: "unavailable", failed: 1 });
-    expect(overloaded.calls).toHaveLength(1);
-  });
-
-  it("reports when every model's daily quota is used up", async () => {
-    const db = await dbWithResume();
-    await upsertJobs(db, [job("A Frontend"), job("B Frontend")]);
-    const out = fakeLlm(() => new Error("All Gemini models used up today's free quota (GenerateRequestsPerDayPerProjectPerModel)"));
-    expect(await scorePending(db, out)).toEqual({ scored: 0, skipped: "daily_quota", failed: 1 });
-    expect(out.calls).toHaveLength(1);
+    const llm = fakeLlm(() => new Error(message));
+    expect(await scorePending(db, llm)).toEqual({ scored: 0, skipped, failed: 1 });
+    expect(llm.calls).toHaveLength(1);
   });
 
   it("overlapping runs never score the same job twice", async () => {

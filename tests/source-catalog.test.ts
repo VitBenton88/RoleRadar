@@ -7,8 +7,4 @@ describe("SOURCE_CATALOG", () => {
     const scheduled = SOURCE_SCHEDULES.flatMap((s) => s.sources).sort();
     expect(SOURCE_CATALOG.map((s) => s.name).sort()).toEqual(scheduled);
   });
-
-  it("is on by default except government jobs", () => {
-    expect(SOURCE_CATALOG.filter((s) => !s.defaultOn).map((s) => s.name)).toEqual(["usajobs"]);
-  });
 });

@@ -38,7 +38,8 @@ describe("upsertJobs", () => {
     const [first] = await listJobs(db, {});
     await setJobStatus(db, first.id, "seen");
 
-    const res = await upsertJobs(db, [job({ source: "remotive", company: " ACME " })], 9000);
+    // a differently worded company and location still match (see dedupeHash)
+    const res = await upsertJobs(db, [job({ source: "remotive", company: "Acme, Inc.", locationText: "USA" })], 9000);
     expect(res).toEqual({ inserted: 0, updated: 1 });
 
     const all = await listJobs(db, {});
@@ -46,14 +47,6 @@ describe("upsertJobs", () => {
     expect(all[0].sources).toEqual(["greenhouse", "remotive"]);
     expect(all[0].status).toBe("seen");
     expect(all[0].firstSeenAt).toBe(5000);
-  });
-
-  it("merges the same role from another source with a differently worded company and location", async () => {
-    const db = await testDb();
-    await upsertJobs(db, [job()], 1);
-    const res = await upsertJobs(db, [job({ source: "remotive", company: "Acme, Inc.", locationText: "USA" })], 2);
-    expect(res).toEqual({ inserted: 0, updated: 1 });
-    expect((await listJobs(db, {}))[0].sources).toEqual(["greenhouse", "remotive"]);
   });
 
   it("does not duplicate a source on repeat polls", async () => {
