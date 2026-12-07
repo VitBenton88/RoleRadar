@@ -157,7 +157,7 @@ The worker doesn't reload code changes, so restart it after pulling updates. Mig
 app/                Next.js pages and API routes (dashboard, jobs with its Applied tab, activity, profile, settings)
 components/         UI components (job list, status line, badges)
 lib/sources/        One adapter per job source
-lib/pipeline/       Ingest, scoring, normalization, the worker's runner
+lib/pipeline/       Ingest, scoring, normalization, company discovery, the worker's runner
 lib/llm/            Gemini/Ollama clients, model fallback, prompts, rate limiting
 lib/repo/           Database queries
 lib/db/             Drizzle schema and client

@@ -29,7 +29,7 @@ There are two processes and one SQLite database (Drizzle + `@libsql/client`, WAL
 - **Live updates**: `GET /api/live` is a server-sent events stream. It polls `PRAGMA data_version`, which changes only on commits from other connections (the worker), and sends a `liveSnapshot` (`lib/repo/live.ts`) when that snapshot changes; the minute heartbeat doesn't count. `components/live-updates.tsx`, mounted in the layout, uses `decideUpdate` (`lib/live-state.ts`): worker activity refreshes the page quietly, while job-list changes wait behind a "N new jobs · Show" bar.
 
 The pipeline runs in this order:
-1. **Source adapter** (`lib/sources/*`). There are two kinds: `CompanySource`, which fetches each watched company's ATS board, and `BoardSource`, which fetches an aggregator feed. Untrusted payloads are read through `str()` and `items()` in `lib/sources/types.ts`, so one malformed posting doesn't sink the batch. `PartialFetchError` keeps the jobs fetched before a failure.
+1. **Source adapter** (`lib/sources/*`). There are two kinds: `CompanySource`, which fetches each watched company's ATS board, and `BoardSource`, which fetches an aggregator feed. Raw payload fields are typed `unknown` and read through `str()`, `obj()`, `items()`, `toMs()` and `fromUnixSeconds()` in `lib/sources/types.ts`, so one malformed posting (or a wrongly typed field) doesn't sink the batch. The HTTP client (`getJson`, `SourceError`) is in `lib/sources/http.ts`. `PartialFetchError` keeps the jobs fetched before a failure.
 2. **`lib/pipeline/ingest.ts`** does these steps in order:
    - mojibake repair (`fixMojibake`)
    - the title filter (`lib/titles.ts`)
@@ -38,7 +38,7 @@ The pipeline runs in this order:
    - the upsert, deduped by a hash of company + title + location (`lib/repo/jobs.ts`)
    - company auto-discovery from ATS apply URLs
    - retiring jobs that disappeared from their company's board (status `closed`)
-3. **`lib/pipeline/score.ts`** scores unscored jobs from the last 14 days (`lib/freshness.ts`), freshest first.
+3. **`lib/pipeline/score.ts`** scores unscored jobs from the last 14 days (`lib/freshness.ts`), freshest first. Which jobs are waiting is `awaitingScore()` in `lib/repo/jobs.ts`, shared with the dashboard's count.
    - It goes through `lib/llm/fallback.ts`, a chain of Gemini models with per-model daily quota tracking.
    - A batch stops on `daily_quota`, `rate_limited` or `unavailable`.
    - Any other failure bumps `score_failures`, and a job is skipped after 3.
@@ -67,6 +67,7 @@ Undo (Cmd/Ctrl+Z, plus a toast): `components/undo-provider.tsx`, mounted in the 
 
 - `lib/db/schema.ts` must use **relative imports** (e.g. `../statuses`), because drizzle-kit can't resolve `@/`.
 - Scratch scripts that use top-level await must be `.mts` when run with tsx.
+- Shared test helpers are in `tests/helpers/` (`testDb`, `makeJob`/`idsByTitle`/`scoreRow`, `tempDirs`, fetch stubs).
 - Component tests live in `tests/components/*.test.tsx`. Each file starts with `// @vitest-environment jsdom` (the default is node), mocks `next/navigation` (and `next/link`, `@/lib/job-status-client` as needed), and calls `cleanup()` in `afterEach`, since Vitest globals are off. jsdom has no `scrollIntoView` or `EventSource`: stub them.
 - Running `sqlite3` against a database path that doesn't exist creates an empty file. Point it at the Application Support database, and don't use `-readonly` (WAL mode).
 - The repo is on the iCloud-synced Desktop, so `* 2.*` duplicate files can appear. They're gitignored and safe to delete once you've checked that the original exists.
