@@ -34,6 +34,12 @@ export function shownCount(params: Params): number {
   return Math.min(MAX_SHOWN, Math.floor(n / SHOW_STEP) * SHOW_STEP);
 }
 
+/** A 1-based page number from ?page=; anything that isn't a whole number from 1 means page 1. */
+export function parsePage(params: Params): number {
+  const raw = first(params.page);
+  return raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : 1;
+}
+
 /** Link to the same filtered list showing `show` jobs. */
 export function showMoreHref(params: Params, show: number): string {
   const q = new URLSearchParams();

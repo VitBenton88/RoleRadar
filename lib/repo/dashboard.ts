@@ -4,20 +4,28 @@ import { freshSince, postedOrSeen } from "@/lib/freshness";
 import { jobs, scores } from "@/lib/db/schema";
 import { COMPANY_CHECK_MINUTES, nextTick } from "@/lib/schedule";
 import { workerStatus } from "./events";
-import { listJobs, type JobRow } from "./jobs";
+import { countJobs, listJobs, type JobRow } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
 import { getGovJobs, GOV_SOURCE } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
+/** The New list shows this many jobs a page. */
+export const NEW_PAGE_SIZE = 20;
 
 export type SourceHealth = { source: string; lastRunAt: number; ok: boolean; error: string | null };
 
 export type Dashboard = {
-  /** Fresh jobs you haven't acted on yet, opened (read, "seen") or not (unread, "new"), best match first. */
+  /** One page of fresh jobs you haven't acted on yet, opened (read, "seen") or not (unread, "new"), best match first. */
   newJobs: JobRow[];
-  /** How many of newJobs you haven't opened. */
+  /** How many jobs New holds across every page. */
+  newTotal: number;
+  /** How many of those you haven't opened. */
   unreadCount: number;
+  /** The page newJobs is, from 1 (a page past the end becomes the last page). */
+  newPage: number;
+  /** At least 1, even when New is empty. */
+  newPageCount: number;
   topMatches: JobRow[];
   /** Jobs you queued to apply to, at any age. */
   queued: JobRow[];
@@ -27,12 +35,18 @@ export type Dashboard = {
   worker: { running: boolean; lastSeenAt: number | null; nextCompanyCheckAt: number };
 };
 
-export async function getDashboard(db: Db, now: number = Date.now()): Promise<Dashboard> {
+export async function getDashboard(
+  db: Db,
+  now: number = Date.now(),
+  { newPage = 1 }: { newPage?: number } = {},
+): Promise<Dashboard> {
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
   const visible = and(ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"]));
+  const fresh = { postedSince: freshSince(now) };
 
-  const [newJobs, topMatches, queued, profile, runs, [unscored], [scoredToday], worker, govJobs] = await Promise.all([
-    listJobs(db, { status: ["new", "seen"], postedSince: freshSince(now), limit: 100 }),
+  const [newTotal, unreadCount, topMatches, queued, profile, runs, [unscored], [scoredToday], worker, govJobs] = await Promise.all([
+    countJobs(db, { ...fresh, status: ["new", "seen"] }),
+    countJobs(db, { ...fresh, status: "new" }),
     listJobs(db, {
       minScore: TOP_MATCH_MIN,
       status: ["new", "seen"],
@@ -52,9 +66,22 @@ export async function getDashboard(db: Db, now: number = Date.now()): Promise<Da
     getGovJobs(db),
   ]);
 
+  // The page depends on the total, so it's fetched after the counts.
+  const newPageCount = Math.max(1, Math.ceil(newTotal / NEW_PAGE_SIZE));
+  const page = Math.min(Math.max(1, Math.floor(newPage)), newPageCount);
+  const newJobs = await listJobs(db, {
+    ...fresh,
+    status: ["new", "seen"],
+    limit: NEW_PAGE_SIZE,
+    offset: (page - 1) * NEW_PAGE_SIZE,
+  });
+
   return {
     newJobs,
-    unreadCount: newJobs.filter((j) => j.status === "new").length,
+    newTotal,
+    unreadCount,
+    newPage: page,
+    newPageCount,
     topMatches,
     queued,
     counts: { unscored: unscored.n, scoredToday: scoredToday.n },

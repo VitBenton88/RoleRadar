@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
 import { decideUpdate, newJobsLabel, type LiveSnapshot } from "@/lib/live-state";
 
@@ -10,7 +10,9 @@ import { decideUpdate, newJobsLabel, type LiveSnapshot } from "@/lib/live-state"
  */
 export function LiveUpdates() {
   const router = useRouter();
-  const pathname = usePathname();
+  // The query counts as a different page too (e.g. the dashboard's ?page=).
+  const query = useSearchParams().toString();
+  const pathname = usePathname() + (query ? `?${query}` : "");
   /** The snapshot the page on screen was rendered from (as near as we can tell). */
   const shown = useRef<LiveSnapshot | null>(null);
   const latest = useRef<LiveSnapshot | null>(null);

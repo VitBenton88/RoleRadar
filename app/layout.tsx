@@ -30,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             {/* Bottom stack: the undo toast lowest (closest to hand), the "new jobs" bar above it. */}
             <div className="pointer-events-none fixed inset-x-0 bottom-6 z-30 flex flex-col-reverse items-center gap-2 px-4">
               <UndoToast />
-              {/* usePathname needs a Suspense boundary under cacheComponents. */}
+              {/* usePathname and useSearchParams need a Suspense boundary under cacheComponents. */}
               <Suspense fallback={null}>
                 <LiveUpdates />
               </Suspense>

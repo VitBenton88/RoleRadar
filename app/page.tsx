@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import { JobList, ShortcutHint } from "@/components/job-list";
 import { SourceHealthStrip } from "@/components/source-health";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { WorkerStatusLine } from "@/components/worker-status";
 import { appDb, requestNow } from "@/lib/db/app";
 import { getLlm } from "@/lib/llm";
 import { FRESH_DAYS } from "@/lib/freshness";
-import { getDashboard, TOP_MATCH_MIN } from "@/lib/repo/dashboard";
+import { parsePage } from "@/lib/filters";
+import { getDashboard, NEW_PAGE_SIZE, TOP_MATCH_MIN, type Dashboard } from "@/lib/repo/dashboard";
 import { COMPANY_CHECK_MINUTES, needsAttention } from "@/lib/schedule";
 import { toListItems } from "@/lib/repo/jobs";
 
@@ -20,12 +22,13 @@ function Notice({ children }: { children: React.ReactNode }) {
   );
 }
 
-async function DashboardContent() {
+async function DashboardContent({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
+  const newPage = parsePage(await searchParams);
   const db = await appDb();
   const now = await requestNow();
-  const d = await getDashboard(db, now);
+  const d = await getDashboard(db, now, { newPage });
   const needsLlm = getLlm() === null;
-  const keyboardOnTop = d.newJobs.length === 0;
+  const keyboardOnTop = d.newTotal === 0;
   const attention = d.sourceHealth.filter((s) => needsAttention(s, now));
 
   return (
@@ -51,14 +54,14 @@ async function DashboardContent() {
         </div>
       )}
 
-      {d.newJobs.length > 0 ? (
+      {d.newTotal > 0 ? (
         <section aria-labelledby="new-heading" className="space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-64 flex-1">
-              <h2 id="new-heading" className="text-base font-semibold">
+              <h2 id="new-heading" className="scroll-mt-6 text-base font-semibold">
                 New{" "}
                 <span className="font-mono text-muted-foreground">
-                  ({d.newJobs.length}
+                  ({d.newTotal}
                   {d.unreadCount > 0 && ` · ${d.unreadCount} unread`})
                 </span>
               </h2>
@@ -68,7 +71,9 @@ async function DashboardContent() {
             </div>
             <ShortcutHint />
           </div>
-          <JobList jobs={toListItems(d.newJobs)} now={now} keyboard empty="You're all caught up." />
+          {/* Keyed on the page, so rows touched on one page don't follow you to the next. */}
+          <JobList key={d.newPage} jobs={toListItems(d.newJobs)} now={now} keyboard empty="You're all caught up." />
+          {d.newPageCount > 1 && <NewPager d={d} />}
         </section>
       ) : (
         <EmptyLine
@@ -121,6 +126,55 @@ async function DashboardContent() {
   );
 }
 
+const pageHref = (page: number) => (page === 1 ? "/#new-heading" : `/?page=${page}#new-heading`);
+
+/** Previous / Next under the New list. The ends stay as disabled buttons so the row doesn't shift. */
+function NewPager({ d }: { d: Dashboard }) {
+  const { newPage: page, newPageCount: pages, newTotal: total } = d;
+  const from = (page - 1) * NEW_PAGE_SIZE + 1;
+  const to = Math.min(page * NEW_PAGE_SIZE, total);
+  const prev = (
+    <>
+      <ChevronLeft data-icon="inline-start" aria-hidden />
+      Previous
+    </>
+  );
+  const next = (
+    <>
+      Next
+      <ChevronRight data-icon="inline-end" aria-hidden />
+    </>
+  );
+  return (
+    <nav aria-label="New jobs pages" className="flex items-center justify-between gap-4">
+      {page > 1 ? (
+        <Link href={pageHref(page - 1)} className={buttonVariants({ variant: "outline" })}>
+          {prev}
+        </Link>
+      ) : (
+        <Button variant="outline" disabled>
+          {prev}
+        </Button>
+      )}
+      <p aria-live="polite" className="font-mono text-xs text-muted-foreground">
+        {from}–{to} of {total}
+        <span className="sr-only">
+          , page {page} of {pages}
+        </span>
+      </p>
+      {page < pages ? (
+        <Link href={pageHref(page + 1)} className={buttonVariants({ variant: "outline" })}>
+          {next}
+        </Link>
+      ) : (
+        <Button variant="outline" disabled>
+          {next}
+        </Button>
+      )}
+    </nav>
+  );
+}
+
 /** An empty section as one quiet line instead of a big empty box. */
 function EmptyLine({ title, note }: { title: string; note: string }) {
   return (
@@ -131,12 +185,12 @@ function EmptyLine({ title, note }: { title: string; note: string }) {
   );
 }
 
-export default function DashboardPage() {
+export default function DashboardPage({ searchParams }: PageProps<"/">) {
   return (
     <div className="space-y-8">
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
       <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-        <DashboardContent />
+        <DashboardContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

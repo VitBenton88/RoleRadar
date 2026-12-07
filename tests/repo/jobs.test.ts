@@ -127,6 +127,16 @@ describe("listJobs", () => {
     expect((await listJobs(db, { postedSince: 500 })).map((j) => j.title)).toEqual(["New Frontend", "Undated Frontend"]);
   });
 
+  it("offset skips that many rows in best-match order, and countJobs ignores it", async () => {
+    const db = await testDb();
+    await upsertJobs(db, [job({ title: "A Frontend" })], 3);
+    await upsertJobs(db, [job({ title: "B Frontend" })], 2);
+    await upsertJobs(db, [job({ title: "C Frontend" })], 1);
+    expect((await listJobs(db, { limit: 2, offset: 1 })).map((j) => j.title)).toEqual(["B Frontend", "C Frontend"]);
+    expect(await listJobs(db, { offset: 3 })).toEqual([]);
+    expect(await countJobs(db, { limit: 1, offset: 2 })).toBe(3);
+  });
+
   it("getJob returns null for a missing id", async () => {
     expect(await getJob(await testDb(), 999)).toBeNull();
   });

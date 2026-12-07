@@ -47,3 +47,13 @@ describe("showing jobs 50 at a time", () => {
     expect(showMoreHref({ tag: ["a", "b"] }, 100)).toBe("/jobs?tag=a&show=100");
   });
 });
+
+describe("parsePage", () => {
+  it("reads ?page= as a whole number from 1, defaulting to 1", async () => {
+    const { parsePage } = await import("@/lib/filters");
+    expect(parsePage({})).toBe(1);
+    expect(parsePage({ page: "3" })).toBe(3);
+    expect(parsePage({ page: ["3", "4"] })).toBe(3);
+    for (const page of ["abc", "0", "-2", "2.5", "", "1e3"]) expect(parsePage({ page })).toBe(1);
+  });
+});

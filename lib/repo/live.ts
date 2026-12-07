@@ -4,7 +4,7 @@ import { events, jobs, runs, scores } from "@/lib/db/schema";
 import { freshSince, postedOrSeen } from "@/lib/freshness";
 import type { LiveSnapshot } from "@/lib/live-state";
 
-/** Caps the payload; the dashboard's New list shows at most 100 anyway. */
+/** Caps the payload; more new jobs than this at once doesn't happen in practice. */
 const NEW_IDS_LIMIT = 500;
 
 /**

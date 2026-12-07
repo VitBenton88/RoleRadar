@@ -60,6 +60,44 @@ describe("getDashboard", () => {
     }
   });
 
+  describe("New, 20 a page", () => {
+    async function many(n: number) {
+      const db = await testDb();
+      for (let i = 0; i < n; i++) await upsertJobs(db, [job(`Frontend ${String(i).padStart(2, "0")}`)], T + n - i);
+      return db; // unscored, so newest found first: Frontend 00, 01, ...
+    }
+
+    it("pages the New list and reports totals across every page", async () => {
+      const db = await many(45);
+      await setJobStatus(db, await idOf(db, "Frontend 44"), "seen");
+      const p1 = await getDashboard(db, T + 100);
+      expect(p1.newJobs).toHaveLength(20);
+      expect(p1.newJobs[0].title).toBe("Frontend 00");
+      expect(p1).toMatchObject({ newTotal: 45, unreadCount: 44, newPage: 1, newPageCount: 3 });
+      const p3 = await getDashboard(db, T + 100, { newPage: 3 });
+      expect(p3.newJobs.map((j) => j.title)).toEqual(["Frontend 40", "Frontend 41", "Frontend 42", "Frontend 43", "Frontend 44"]);
+      expect(p3.newPage).toBe(3);
+    });
+
+    it("clamps a page past the end to the last page", async () => {
+      const db = await many(25);
+      const d = await getDashboard(db, T + 100, { newPage: 99 });
+      expect(d).toMatchObject({ newPage: 2, newPageCount: 2 });
+      expect(d.newJobs).toHaveLength(5);
+    });
+
+    it("has one empty page when nothing is new", async () => {
+      const d = await getDashboard(await testDb(), T, { newPage: 4 });
+      expect(d).toMatchObject({ newJobs: [], newTotal: 0, unreadCount: 0, newPage: 1, newPageCount: 1 });
+    });
+
+    it("acting on a job lowers the total", async () => {
+      const db = await many(21);
+      await setJobStatus(db, await idOf(db, "Frontend 03"), "dismissed");
+      expect(await getDashboard(db, T + 100)).toMatchObject({ newTotal: 20, newPageCount: 1 });
+    });
+  });
+
   it("leaves out unopened postings older than 14 days", async () => {
     const db = await seeded();
     expect((await getDashboard(db, T + 15 * 86_400_000)).newJobs).toEqual([]);

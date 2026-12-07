@@ -28,6 +28,8 @@ export type ListJobsOptions = {
   locClass?: LocClass;
   q?: string;
   limit?: number;
+  /** Skip this many rows first (for paging). */
+  offset?: number;
   /** Only jobs posted (or, when undated, first seen) at or after this time. */
   postedSince?: number;
   /** Best match first (the default), or most recently applied first (the Applied page). */
@@ -140,11 +142,12 @@ export async function listJobs(db: Db, opts: ListJobsOptions = {}): Promise<JobR
     .leftJoin(scores, eq(scores.jobId, jobs.id))
     .where(jobFilters(opts))
     .orderBy(...(opts.order === "recentlyApplied" ? RECENTLY_APPLIED_FIRST : BEST_MATCH_FIRST))
-    .limit(opts.limit ?? 500);
+    .limit(opts.limit ?? 500)
+    .offset(opts.offset ?? 0);
   return rows as JobRow[];
 }
 
-/** How many jobs listJobs would return with these filters, ignoring its limit. */
+/** How many jobs listJobs would return with these filters, ignoring its limit and offset. */
 export async function countJobs(db: Db, opts: ListJobsOptions = {}): Promise<number> {
   const [row] = await db
     .select({ n: count() })
