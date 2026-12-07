@@ -50,11 +50,8 @@ async function JobDetail({ params }: { params: Promise<{ id: string }> }) {
                 {isFreshMatch(job, now) && <FreshMatchChip />}
               </>
             )}
-            {[job.locationText || "Location not stated", timeAgo(job.postedAt ?? job.firstSeenAt, now)].map((part) => (
-              <span key={part} className="before:mr-2 before:content-['·']">
-                {part}
-              </span>
-            ))}
+            <span className="before:mr-2 before:content-['·']">{job.locationText || "Location not stated"}</span>
+            <span className="before:mr-2 before:content-['·']">{timeAgo(job.postedAt ?? job.firstSeenAt, now)}</span>
             <span className="font-mono text-xs before:mr-2 before:content-['·']">{job.sources.join(", ")}</span>
           </div>
         </div>

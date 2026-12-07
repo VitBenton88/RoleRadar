@@ -28,7 +28,7 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/">
   const now = await requestNow();
   const d = await getDashboard(db, now, { newPage });
   const needsLlm = getLlm() === null;
-  const keyboardOnTop = d.newTotal === 0;
+  const shortcutsOnTopMatches = d.newTotal === 0;
   const attention = d.sourceHealth.filter((s) => needsAttention(s, now));
 
   return (
@@ -106,12 +106,12 @@ async function DashboardContent({ searchParams }: { searchParams: PageProps<"/">
             </p>
           </div>
           {/* Shortcuts drive one list at a time: New when it has jobs, otherwise this one. */}
-          {keyboardOnTop && d.topMatches.length > 0 && <ShortcutHint />}
+          {shortcutsOnTopMatches && d.topMatches.length > 0 && <ShortcutHint />}
         </div>
         <JobList
           jobs={toListItems(d.topMatches)}
           now={now}
-          keyboard={keyboardOnTop}
+          keyboard={shortcutsOnTopMatches}
           empty={`No jobs scored ${TOP_MATCH_MIN}+ in the last ${FRESH_DAYS} days.`}
         />
       </section>

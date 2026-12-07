@@ -26,11 +26,22 @@ import { cn } from "@/lib/utils";
 /** The title link of a row: where keyboard focus goes when j/k moves, so screen readers announce the job. */
 const rowLink = (row: HTMLLIElement | null | undefined) => row?.querySelector<HTMLAnchorElement>("a[data-row-link]");
 
-/** A job marked applied stays, showing Applied, about as long as its undo toast shows, then leaves lists that don't show applied jobs. */
+/** A job marked applied stays, showing Applied, as long as its undo toast shows, then leaves lists that don't show applied jobs. */
 const SETTLE_MS = ACTION_MS;
 /** While the pointer or keyboard focus is on that row, wait this long and look again. */
 const SETTLE_RETRY_MS = 1000;
 const FADE_MS = 200;
+/** How long a row restored by undo stays ringed. */
+const RING_MS = 1200;
+
+/** A row's background: violet for priority jobs, stronger on the row the shortcuts act on. */
+const ROW_BG = {
+  priority: {
+    focused: "bg-violet-500/15 dark:bg-violet-400/20",
+    idle: "bg-violet-500/[0.07] hover:bg-violet-500/[0.12] dark:bg-violet-400/10 dark:hover:bg-violet-400/[0.16]",
+  },
+  normal: { focused: "bg-muted/60", idle: "hover:bg-muted/30" },
+} as const;
 
 export function JobList({
   jobs: initial,
@@ -184,7 +195,8 @@ export function JobList({
   function open(job: JobListItem, status: "seen" | "queued") {
     window.open(job.applyUrl, "_blank", "noopener,noreferrer");
     // Opening only moves a job forward: never un-queue or un-apply it.
-    if (status === "queued" ? job.status !== "applied" && job.status !== "queued" : job.status === "new") void change(job, status);
+    const movesForward = status === "queued" ? job.status !== "applied" && job.status !== "queued" : job.status === "new";
+    if (movesForward) void change(job, status);
   }
 
   function toggleApplied(job: JobListItem) {
@@ -212,7 +224,7 @@ export function JobList({
       const row = rows.current[i];
       rowLink(row)?.focus({ preventScroll: true });
       row?.scrollIntoView({ block: "nearest" });
-      setTimeout(() => setRingId((id) => (id === flash.jobId ? null : id)), 1200);
+      setTimeout(() => setRingId((id) => (id === flash.jobId ? null : id)), RING_MS);
     });
     return () => cancelAnimationFrame(frame);
   }, [undo, jobs, keyboard]);
@@ -292,13 +304,7 @@ export function JobList({
               // with 4px less left padding so the content doesn't shift.
               priority ? "border-l-4 border-l-violet-500 pl-2 pr-3 sm:pl-3 sm:pr-4" : "px-3 sm:px-4",
               focused && "shadow-[inset_2px_0_0_var(--color-emerald-500)]",
-              priority
-                ? focused
-                  ? "bg-violet-500/15 dark:bg-violet-400/20"
-                  : "bg-violet-500/[0.07] hover:bg-violet-500/[0.12] dark:bg-violet-400/10 dark:hover:bg-violet-400/[0.16]"
-                : focused
-                  ? "bg-muted/60"
-                  : "hover:bg-muted/30",
+              ROW_BG[priority ? "priority" : "normal"][focused ? "focused" : "idle"],
             )}
           >
             <ScoreBadge score={job.score} className={cn(job.status === "applied" && "opacity-50")} />
@@ -314,65 +320,16 @@ export function JobList({
               >
                 {job.title}
               </Link>
-              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                <span>{job.company}</span>
-                {isGovJob(job) && <GovChip />}
-                {priority ? (
-                  <PriorityChip locationText={job.locationText} />
-                ) : (
-                  <>
-                    {/* Remote US is the norm; only the exceptions are worth a chip. */}
-                    {job.locClass !== "remote_us" && <LocChip locClass={job.locClass} title={job.locationText} />}
-                    {isFreshMatch(job, now) && <FreshMatchChip />}
-                  </>
-                )}
-                <span title={job.postedAt ? `Posted ${formatDateTime(job.postedAt)}` : undefined}>
-                  {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
-                </span>
-                {job.status === "new" && (
-                  <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-400">
-                    <span aria-hidden className="size-1.5 rounded-full bg-current" />
-                    Unread
-                  </span>
-                )}
-                {job.status === "seen" && <span className="text-muted-foreground">Read</span>}
-                <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
-                {job.status === "queued" && <span className="text-amber-700 dark:text-amber-400">queued</span>}
-                {job.status === "applied" && (
-                  <span className="text-emerald-700 dark:text-emerald-400">Applied {formatDay(job.appliedAt)}</span>
-                )}
-              </div>
+              <JobMeta job={job} priority={priority} now={now} />
             </div>
-            {queueActions && (
-              <div className="flex shrink-0 items-center gap-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  aria-label={`Mark ${job.title} as applied`}
-                  onClick={() => void change(job, "applied")}
-                >
-                  Mark applied
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Remove ${job.title} from the queue`}
-                  onClick={() => void change(job, "seen")}
-                >
-                  Remove
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Mark ${job.title}'s posting closed`}
-                  title="The posting is gone"
-                  onClick={() => markClosed(job)}
-                >
-                  Closed
-                </Button>
-              </div>
-            )}
-            {!queueActions && (
+            {queueActions ? (
+              <QueueButtons
+                title={job.title}
+                onApplied={() => void change(job, "applied")}
+                onRemove={() => void change(job, "seen")}
+                onClosed={() => markClosed(job)}
+              />
+            ) : (
               <AppliedButton applied={job.status === "applied"} title={job.title} onToggle={() => toggleApplied(job)} />
             )}
             <a
@@ -393,11 +350,72 @@ export function JobList({
   );
 }
 
+/** The line under a job's title: company, chips, when it was posted, its status and sources. */
+function JobMeta({ job, priority, now }: { job: JobListItem; priority: boolean; now: number }) {
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <span>{job.company}</span>
+      {isGovJob(job) && <GovChip />}
+      {priority ? (
+        <PriorityChip locationText={job.locationText} />
+      ) : (
+        <>
+          {/* Remote US is the norm; only the exceptions are worth a chip. */}
+          {job.locClass !== "remote_us" && <LocChip locClass={job.locClass} title={job.locationText} />}
+          {isFreshMatch(job, now) && <FreshMatchChip />}
+        </>
+      )}
+      <span title={job.postedAt ? `Posted ${formatDateTime(job.postedAt)}` : undefined}>
+        {timeAgo(job.postedAt ?? job.firstSeenAt, now)}
+      </span>
+      {job.status === "new" && (
+        <span className="inline-flex items-center gap-1 text-sky-700 dark:text-sky-400">
+          <span aria-hidden className="size-1.5 rounded-full bg-current" />
+          Unread
+        </span>
+      )}
+      {job.status === "seen" && <span className="text-muted-foreground">Read</span>}
+      <span className="hidden font-mono text-[11px] sm:inline">{job.sources.join(" · ")}</span>
+      {job.status === "queued" && <span className="text-amber-700 dark:text-amber-400">queued</span>}
+      {job.status === "applied" && (
+        <span className="text-emerald-700 dark:text-emerald-400">Applied {formatDay(job.appliedAt)}</span>
+      )}
+    </div>
+  );
+}
+
+/** The Queued list's actions. Each one takes the job out of the queue. */
+function QueueButtons({
+  title,
+  onApplied,
+  onRemove,
+  onClosed,
+}: {
+  title: string;
+  onApplied: () => void;
+  onRemove: () => void;
+  onClosed: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <Button size="sm" variant="outline" aria-label={`Mark ${title} as applied`} onClick={onApplied}>
+        Mark applied
+      </Button>
+      <Button size="sm" variant="ghost" aria-label={`Remove ${title} from the queue`} onClick={onRemove}>
+        Remove
+      </Button>
+      <Button size="sm" variant="ghost" aria-label={`Mark ${title}'s posting closed`} title="The posting is gone" onClick={onClosed}>
+        Closed
+      </Button>
+    </div>
+  );
+}
+
 /**
  * Marks a job applied, and unmarks it. The label carries the state ("Mark applied" / "Applied"), like the job page's
  * toggle, so there's no checkbox role to announce it twice. On phones only the box shows.
  */
-export function AppliedButton({ applied, title, onToggle }: { applied: boolean; title: string; onToggle: () => void }) {
+function AppliedButton({ applied, title, onToggle }: { applied: boolean; title: string; onToggle: () => void }) {
   return (
     <button
       type="button"

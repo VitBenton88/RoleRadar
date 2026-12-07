@@ -50,6 +50,7 @@ export function ClosedToggle({ id, title, status }: { id: number; title: string;
       // Opening this page already marked a new job seen, so that's what undo goes back to.
       const prev = before === "new" ? "seen" : before;
       const label = undoLabel(prev, "closed", title);
+      // prev can't be "closed" here; checking it narrows the type to what undo can restore.
       if (label && prev !== "closed" && prev !== "applied") {
         undo.push({
           jobId: id,

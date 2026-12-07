@@ -64,6 +64,7 @@ export function AppliedToggle({
       undo.push({
         jobId: id,
         title,
+        // Field by field, so the closed check above narrows status to what undo can restore.
         prev: { status: prev.status, appliedAt: prev.appliedAt },
         next,
         label,

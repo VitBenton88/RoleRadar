@@ -6,18 +6,16 @@ import { Input } from "@/components/ui/input";
 import { appDb, requestNow } from "@/lib/db/app";
 import Link from "next/link";
 import { parseJobFilters } from "@/lib/filters";
-import { LIST_PAGE_SIZE, pageHref, pageWindow, parsePage } from "@/lib/paging";
+import { LIST_PAGE_SIZE, pageHref, pageWindow, parsePage, type Params } from "@/lib/paging";
 import { countJobs, listJobs, toListItems } from "@/lib/repo/jobs";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Jobs · RoleRadar" };
 
-type SearchParams = Record<string, string | string[] | undefined>;
-
 const selectClass =
   "h-8 rounded-lg border border-input bg-transparent px-2 text-sm dark:bg-input/30 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
-async function Results({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function Results({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const filters = parseJobFilters(params);
   const db = await appDb();

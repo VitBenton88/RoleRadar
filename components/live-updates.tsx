@@ -12,22 +12,22 @@ export function LiveUpdates() {
   const router = useRouter();
   // The query counts as a different page too (e.g. the dashboard's ?page=).
   const query = useSearchParams().toString();
-  const pathname = usePathname() + (query ? `?${query}` : "");
+  const url = usePathname() + (query ? `?${query}` : "");
   /** The snapshot the page on screen was rendered from (as near as we can tell). */
   const shown = useRef<LiveSnapshot | null>(null);
   const latest = useRef<LiveSnapshot | null>(null);
   /** New-job count for the bar, or null when the page is up to date. */
   const [pending, setPending] = useState<number | null>(null);
-  const [path, setPath] = useState(pathname);
+  const [shownUrl, setShownUrl] = useState(url);
 
   // Navigating renders fresh server data, so whatever was pending is now on screen.
-  if (path !== pathname) {
-    setPath(pathname);
+  if (shownUrl !== url) {
+    setShownUrl(url);
     setPending(null);
   }
   useEffect(() => {
     shown.current = latest.current;
-  }, [pathname]);
+  }, [url]);
 
   useEffect(() => {
     const source = new EventSource("/api/live");

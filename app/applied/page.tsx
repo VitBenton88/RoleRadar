@@ -6,16 +6,14 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { appDb, requestNow } from "@/lib/db/app";
 import { parseJobFilters } from "@/lib/filters";
-import { LIST_PAGE_SIZE, pageHref, pageWindow, parsePage } from "@/lib/paging";
+import { LIST_PAGE_SIZE, pageHref, pageWindow, parsePage, type Params } from "@/lib/paging";
 import { countJobs, listJobs, toListItems } from "@/lib/repo/jobs";
 
 export const metadata = { title: "Applied · RoleRadar" };
 
-type SearchParams = Record<string, string | string[] | undefined>;
-
 const applications = (n: number) => (n === 1 ? "application" : "applications");
 
-async function AppliedList({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function AppliedList({ searchParams }: { searchParams: Promise<Params> }) {
   // Only the search text comes from the URL: this page always lists applied jobs.
   const params = await searchParams;
   const q = parseJobFilters(params).q ?? "";
