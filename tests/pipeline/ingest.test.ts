@@ -73,7 +73,7 @@ describe("filterJobs with region-only titles", () => {
     ]);
     expect(out.map((j) => [j.title, j.locClass])).toEqual([
       ["Senior Frontend Engineer (US Remote)", "remote_us"],
-      ["Senior Frontend Engineer", "remote_us"],
+      ["Senior Frontend Engineer", "unknown"], // no place anywhere: the LLM decides
     ]);
   });
 });

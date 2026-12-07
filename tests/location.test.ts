@@ -10,7 +10,7 @@ describe("classifyLocation", () => {
     ["Orlando, FL", undefined, "reject"],
     ["New York, NY; Remote - US", undefined, "remote_us"],
     ["Toronto or Miami, FL", undefined, "south_florida"],
-    ["Remote", undefined, "remote_us"],
+    ["Remote", undefined, "unknown"], // remote, but where? the LLM decides
     ["Remote, Canada", undefined, "reject"],
     ["Boca Raton, Florida", undefined, "south_florida"],
     ["United States", true, "remote_us"],
@@ -59,7 +59,13 @@ describe("classifyLocation", () => {
     ["Lisbon (Remote)", undefined, "unknown"], // a place the rules don't know: LLM decides
     ["Remote - Austin, TX", undefined, "remote_us"],
     ["Remote - Texas", undefined, "remote_us"],
-    ["Remote, Fully remote", undefined, "remote_us"],
+    ["Remote, Fully remote", undefined, "unknown"],
+    // remote with no place at all (JSearch's "Anywhere"): often worldwide or nearshore hiring, so the LLM decides
+    ["Anywhere", true, "unknown"],
+    ["Anywhere", undefined, "unknown"],
+    ["Fully remote", undefined, "unknown"],
+    ["Remote", true, "unknown"],
+    ["Remote, FL", undefined, "remote_us"],
     // review: a US country tag next to a non-US place must still count (Ashby/Lever multi-location shape)
     ["Remote - Canada or US", undefined, "remote_us"],
     ["Remote (Canada or US)", undefined, "remote_us"],
@@ -88,5 +94,21 @@ describe("federal location text", () => {
   it("reads USAJOBS remote and multi-city locations", () => {
     expect(classifyJobLocation("Anywhere in the U.S. (remote job)", true, "IT Specialist (APPSW)")).toBe("remote_us");
     expect(classifyJobLocation("Miami, Florida; Washington, District of Columbia", false, "Front End Developer")).toBe("south_florida");
+  });
+});
+
+describe("classifyJobLocation with a place-less location", () => {
+  it.each([
+    ["Anywhere", true, "Senior Full Stack Java Engineer - Remote (US)", "remote_us"],
+    ["Remote", false, "Frontend Engineer, USA only", "remote_us"],
+    ["Anywhere", true, "Frontend Developer – LatAm", "reject"],
+    ["", true, "React Developer (Brazil)", "reject"],
+    ["Anywhere", true, "Frontend Developer - Americas", "unknown"],
+    ["Anywhere", true, "Frontend Developer", "unknown"],
+    ["Hybrid", false, "Frontend Developer (US)", "unknown"], // not remote, so a US title says nothing about where
+    ["Hybrid", false, "Frontend Developer – Germany", "reject"],
+    ["Remote - US", true, "Frontend Developer – LatAm", "remote_us"], // the location names a place, so the title doesn't override it
+  ] as const)("%j + %j → %s", (loc, remote, title, expected) => {
+    expect(classifyJobLocation(loc, remote, title)).toBe(expected);
   });
 });

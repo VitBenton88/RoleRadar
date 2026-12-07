@@ -216,6 +216,14 @@ describe("buildScorePrompt", () => {
     expect(p).toMatch(/Miami-Dade, Broward, or Palm Beach/);
     expect(p).not.toMatch(/"locClass"/);
   });
+
+  it("asks for the location with rules for global and nearshore hiring", () => {
+    const p = buildScorePrompt("RESUME", { needsSponsorship: false, salaryMin: null, workAuth: "US citizen" }, job("FE", "unknown", "Anywhere"), true);
+    expect(p).toMatch(/locClass/);
+    expect(p).toMatch(/nearshore|offshore/i);
+    expect(p).toMatch(/talent marketplace/i);
+    expect(p).toMatch(/no region is stated/i);
+  });
 });
 
 describe("geminiModels", () => {

@@ -18,7 +18,10 @@ export function fitScoreSchema(askLocation: boolean): object {
 }
 
 const LOCATION_FIELD = `
-- locClass: from the posting, is it "remote_us" (remote, open to US), "south_florida" (hybrid/onsite in the three counties above), or "reject" (anything else, or remote limited to non-US regions)?`;
+- locClass: where the job can be done, from the posting and what you know about the employer.
+  - "remote_us": remote and open to candidates based in the US, including when no region is stated and nothing suggests hiring is limited to other countries.
+  - "south_florida": hybrid or onsite in the three counties above.
+  - "reject": anything else. That includes remote limited to non-US regions or time zones, and nearshore or offshore staffing firms or global talent marketplaces that hire outside the US (e.g. "we hire in Latin America", "top 1% of global talent", worldwide contractors; BairesDev and Turing hire this way), unless the posting says US-based candidates qualify.`;
 
 export function buildScorePrompt(
   resumeText: string,

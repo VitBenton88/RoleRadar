@@ -32,7 +32,7 @@ Every source has its own switch in **Settings → Job sources**. All are on by d
 **Filtering and scoring:**
 
 - **Titles** must look frontend, fullstack, UI, React, Vue or web, and not manager, staff, intern, mobile or QA. USAJOBS postings may also be "IT Specialist (APPSW)", the federal title for software developers (not supervisory).
-- **Locations** are classified as Remote US, South Florida, Unknown (the AI decides) or rejected.
+- **Locations** are classified as Remote US, South Florida, Unknown (the AI decides) or rejected. A remote posting that names no place ("Anywhere", plain "Remote") is Unknown unless its title says US or names another region: those are often worldwide or nearshore hiring, so the AI checks them while scoring, at no extra quota.
 - **Scoring** only covers postings from the last 14 days, freshest first.
 - **Companies are discovered automatically.** When a JSearch result links to a company's own Greenhouse, Lever, Ashby or Workable board, that company is added to the watchlist.
 - **Closed jobs are retired.** A job that disappears from its company's board is marked closed, and it reopens only if that board lists it again. Aggregators often keep listing filled jobs, so you can also mark a dead posting closed yourself. A job you closed stays closed, whatever the feeds say.

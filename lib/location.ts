@@ -29,6 +29,9 @@ const US_RE = /\b(?:us|usa|u\.s\.a?\.?|united states|north america|americas)(?![
 const NON_US_RE =
   /\b(?:emea|europe|eu|uk|united kingdom|england|latam|latin america|apac|asia|canada|india|germany|mexico|brazil|argentina|colombia|poland|spain|portugal|france|netherlands|ireland|australia|philippines|ukraine|romania|japan|singapore|china|korea|israel|saudi arabia|uae|greece|turkey|italy|sweden|norway|denmark|finland|switzerland|austria|belgium|czechia|hungary|bulgaria|serbia|croatia|lithuania|latvia|estonia|egypt|nigeria|kenya|south africa|pakistan|vietnam|indonesia|malaysia|chile|peru|costa rica|uruguay|new zealand|london|berlin|toronto|vancouver|montreal|bangalore|bengaluru|dublin|tokyo|cet|cest|gmt|bst|eet|wet)\b/;
 
+/** The US named in a job title. Not "Americas": in a title that often means Latin American hiring. */
+const TITLE_US_RE = /\b(?:us|usa|u\.s\.a?\.?|united states|north america)(?![a-z])/;
+
 /** Words that describe how you work, not where. */
 const MODE_WORDS = new Set([
   "remote", "onsite", "on-site", "hybrid", "in-office", "in", "office", "fully", "first", "only",
@@ -78,10 +81,10 @@ function classifyPart(part: string, remoteFlag: boolean, anyRemote: boolean): Lo
   if (remoteFlag || REMOTE_RE.test(lower)) {
     if (US_RE.test(lower)) return "remote_us";
     if (NON_US_RE.test(lower)) return "reject";
-    if (isModeOnly(part) || STATE_CODE_RE.test(part) || OTHER_STATE_RE.test(lower) || /\b(?:fl|florida)\b/.test(lower)) {
-      return "remote_us";
-    }
-    return "unknown"; // remote somewhere we can't confirm is in the US
+    if (STATE_CODE_RE.test(part) || OTHER_STATE_RE.test(lower) || /\b(?:fl|florida)\b/.test(lower)) return "remote_us";
+    // Remote somewhere we can't confirm is in the US, or nowhere at all ("Anywhere", "Fully remote"):
+    // those are often worldwide or nearshore hiring.
+    return "unknown";
   }
   if (PLACELESS_RE.test(bare(part)) || FLORIDA_ONLY_RE.test(bare(part))) return "unknown";
   return "reject"; // a named onsite/hybrid place outside the tri-county area
@@ -115,14 +118,18 @@ export function classifyLocation(text: string, remoteFlag = false): LocClass {
 }
 
 /**
- * Like classifyLocation, but when the location says only "Anywhere"/"Remote", a non-US region in the
- * title ("Frontend Developer – LatAm", "(Greece, remote)") decides it. Aggregators often put the
- * real region only in the title.
+ * Like classifyLocation, but when the location names no place ("Anywhere", "Remote", or nothing), the title
+ * decides: the US there ("(US Remote)") makes a remote job remote US, and a non-US region ("Frontend Developer – LatAm",
+ * "(Greece, remote)") rejects it. Aggregators often put the real region only in the title; with neither, a
+ * place-less job stays "unknown" for the LLM to decide.
  */
 export function classifyJobLocation(locationText: string, remote: boolean, title: string): LocClass {
   const c = classifyLocation(locationText, remote);
-  if (c !== "remote_us") return c;
+  if (c !== "remote_us" && c !== "unknown") return c;
   const placeless = !locationText.trim() || isModeOnly(locationText);
+  if (!placeless) return c;
   const t = title.toLowerCase();
-  return placeless && NON_US_RE.test(t) && !US_RE.test(t) ? "reject" : c;
+  const remoteJob = remote || REMOTE_RE.test(locationText.toLowerCase());
+  if (remoteJob && TITLE_US_RE.test(t)) return "remote_us"; // "Senior Frontend Engineer (US Remote)"
+  return NON_US_RE.test(t) && !US_RE.test(t) ? "reject" : c;
 }
