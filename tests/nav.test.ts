@@ -24,3 +24,10 @@ describe("isActiveLink", () => {
     expect(isActiveLink("/jobs", "/jobsearch")).toBe(false);
   });
 });
+
+describe("NAV_LINKS", () => {
+  it("has no separate Applied page: it's a tab on Jobs", () => {
+    expect(NAV_LINKS.map((l) => l.href)).not.toContain("/applied");
+    expect(active("/jobs")).toEqual(["Jobs"]);
+  });
+});

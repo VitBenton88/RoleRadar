@@ -125,7 +125,7 @@ export function JobList({
           return;
         }
         if (row && latestServer.current.some((j) => j.id === id)) {
-          // It belongs in this list (e.g. the Applied page): nothing to remove.
+          // It belongs in this list (e.g. the Applied tab): nothing to remove.
           touched.current.delete(id);
           return;
         }

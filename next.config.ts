@@ -8,6 +8,10 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  /** Applied used to be its own page; it's now a tab on Jobs. Request query params (?q=, ?page=) carry over. */
+  async redirects() {
+    return [{ source: "/applied", destination: "/jobs?view=applied", permanent: false }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },

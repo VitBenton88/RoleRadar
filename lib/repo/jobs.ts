@@ -32,7 +32,7 @@ export type ListJobsOptions = {
   offset?: number;
   /** Only jobs posted (or, when undated, first seen) at or after this time. */
   postedSince?: number;
-  /** Best match first (the default), or most recently applied first (the Applied page). */
+  /** Best match first (the default), or most recently applied first (the Jobs page's Applied tab). */
   order?: "bestMatch" | "recentlyApplied";
 };
 

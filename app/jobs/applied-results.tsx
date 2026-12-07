@@ -1,37 +1,31 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import { JobList, ShortcutHint } from "@/components/job-list";
+import { JobList } from "@/components/job-list";
 import { Pager } from "@/components/pager";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { appDb, requestNow } from "@/lib/db/app";
+import type { Db } from "@/lib/db/client";
 import { parseJobFilters } from "@/lib/filters";
+import { jobViewHref } from "@/lib/job-views";
 import { LIST_PAGE_SIZE, pageHref, pageWindow, parsePage, type Params } from "@/lib/paging";
 import { countJobs, listJobs, toListItems } from "@/lib/repo/jobs";
 
-export const metadata = { title: "Applied · RoleRadar" };
-
 const applications = (n: number) => (n === 1 ? "application" : "applications");
 
-async function AppliedList({ searchParams }: { searchParams: Promise<Params> }) {
-  // Only the search text comes from the URL: this page always lists applied jobs.
-  const params = await searchParams;
+/** The Jobs page's Applied tab: every job marked applied, most recently applied first. `all` is how many there are. */
+export async function AppliedResults({ db, now, params, all }: { db: Db; now: number; params: Params; all: number }) {
+  // Only the search text comes from the URL: this tab always lists applied jobs.
   const q = parseJobFilters(params).q ?? "";
-  const db = await appDb();
-  const now = await requestNow();
-  const [matched, total] = await Promise.all([
-    countJobs(db, { status: "applied", q }),
-    q ? countJobs(db, { status: "applied" }) : null,
-  ]);
-  const all = total ?? matched;
+  const matched = q ? await countJobs(db, { status: "applied", q }) : all;
   // The page depends on the count, so the list waits for it.
   const win = pageWindow(matched, parsePage(params), LIST_PAGE_SIZE);
   const jobs = await listJobs(db, { status: "applied", q, order: "recentlyApplied", limit: LIST_PAGE_SIZE, offset: win.offset });
+  const clearHref = jobViewHref("applied");
 
   return (
     <div className="space-y-4">
       {(all > 0 || q) && (
         <form key={q} role="search" className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="view" value="applied" />
           <Input
             name="q"
             defaultValue={q}
@@ -47,7 +41,7 @@ async function AppliedList({ searchParams }: { searchParams: Promise<Params> }) 
           </Button>
           {/* With no matches the empty box below offers "Clear search" instead. */}
           {q && matched > 0 && (
-            <Link href="/applied" className={buttonVariants({ variant: "ghost" })}>
+            <Link href={clearHref} className={buttonVariants({ variant: "ghost" })}>
               Clear
             </Link>
           )}
@@ -59,42 +53,23 @@ async function AppliedList({ searchParams }: { searchParams: Promise<Params> }) 
       {q && matched === 0 ? (
         <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-sm text-muted-foreground">
           <p className="break-words">No applications match &ldquo;{q}&rdquo;.</p>
-          <Link href="/applied" className="mt-2 inline-block underline underline-offset-4 hover:text-foreground">
+          <Link href={clearHref} className="mt-2 inline-block underline underline-offset-4 hover:text-foreground">
             Clear search
           </Link>
         </div>
       ) : (
         <>
-          {/* Keyed on the page, so rows touched on one page don't follow you to the next. */}
+          {/* Keyed on the view and page, so rows touched in one list don't follow you to another. */}
           <JobList
-            key={win.page}
+            key={`applied:${win.page}`}
             jobs={toListItems(jobs)}
             now={now}
             keyboard
-            empty="Nothing marked applied yet. Press Mark applied on a job (or x) on the Dashboard or Jobs page."
+            empty="Nothing marked applied yet. Press Mark applied on a job (or x) on the Dashboard or the All jobs tab."
           />
-          <Pager label="Applied pages" window={win} href={(page) => pageHref("/applied", params, page)} />
+          <Pager label="Applied pages" window={win} href={(page) => pageHref("/jobs", params, page)} />
         </>
       )}
-    </div>
-  );
-}
-
-export default function AppliedPage({ searchParams }: PageProps<"/applied">) {
-  return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-64 flex-1 space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Applied</h1>
-          <p className="text-sm text-muted-foreground">
-            Every job you&apos;ve marked applied, most recent first. Press Applied, or ⌘Z, to undo.
-          </p>
-        </div>
-        <ShortcutHint />
-      </header>
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-        <AppliedList searchParams={searchParams} />
-      </Suspense>
     </div>
   );
 }

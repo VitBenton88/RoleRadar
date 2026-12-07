@@ -1,8 +1,8 @@
-/** Paging for the job lists (Dashboard New, Jobs, Applied): pure helpers behind ?page= and the Pager. */
+/** Paging for the job lists (Dashboard New, both Jobs tabs): pure helpers behind ?page= and the Pager. */
 
 export type Params = Record<string, string | string[] | undefined>;
 
-/** The Jobs and Applied pages show this many jobs a page. */
+/** Both Jobs tabs (All jobs, Applied) show this many jobs a page. */
 export const LIST_PAGE_SIZE = 20;
 
 /** A param's first value, trimmed. */
