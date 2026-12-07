@@ -10,7 +10,7 @@ export const BACKUPS_KEPT = 7;
 const SNAPSHOT_RE = /^roleradar-\d{4}-\d{2}-\d{2}\.db$/;
 const RESUME_RE = /^resume-\d{4}-\d{2}-\d{2}\.pdf$/;
 /** Copies taken just before migrations run; see `preMigrateCopy`. */
-export const PRE_MIGRATE_KEPT = 3;
+const PRE_MIGRATE_KEPT = 3;
 const PRE_MIGRATE_RE = /^pre-migrate-\d+-\d+\.db$/;
 /** Half-written files our own writers leave behind if the process dies mid-copy. */
 const PARTIAL_RE = /^(roleradar-|resume-|pre-migrate-).*\.partial$/;

@@ -1,12 +1,12 @@
 import { count, desc, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { events, type ActivityEvent, type EventKind, type EventLevel } from "@/lib/db/schema";
-import { DAY_MS } from "@/lib/time";
+import { DAY_MS, MINUTE_MS } from "@/lib/time";
 import { getSetting, setSetting } from "./settings";
 
 export const EVENT_RETENTION_DAYS = 30;
 /** The worker writes a heartbeat every minute; silence longer than this means it's not running. */
-export const HEARTBEAT_STALE_MS = 3 * 60_000;
+const HEARTBEAT_STALE_MS = 3 * MINUTE_MS;
 const HEARTBEAT_KEY = "workerHeartbeatAt";
 
 export type NewEvent = { kind: EventKind; level: EventLevel; message: string; source?: string | null };

@@ -11,7 +11,7 @@ import * as schema from "./schema";
 export type Db = LibSQLDatabase<typeof schema>;
 
 /** Wait this long on a locked database instead of failing with SQLITE_BUSY (applies to every pooled connection). */
-export const BUSY_TIMEOUT_MS = 5000;
+const BUSY_TIMEOUT_MS = 5000;
 /**
  * On globalThis, so one process keeps one client per file even when Next.js dev re-evaluates this module (hot reload)
  * or bundles it more than once. A second client would leak connections and change `data_version` for the first.
@@ -42,9 +42,9 @@ export type MigrateOptions = {
 };
 
 /**
- * Prepare the connection and apply migrations. The worker and the web server share one
- * SQLite file, so use WAL (readers don't block the writer); the client's busy timeout
- * makes writers wait on each other instead of failing immediately.
+ * Prepare the connection and apply migrations, first copying the database to `safetyCopyDir` when any are pending.
+ * The worker and the web server share one SQLite file, so use WAL (readers don't block the writer); the client's
+ * busy timeout makes writers wait on each other instead of failing immediately.
  */
 export async function migrate(db: Db, opts: MigrateOptions = {}): Promise<void> {
   const folder = opts.migrationsFolder ?? path.join(process.cwd(), "drizzle");

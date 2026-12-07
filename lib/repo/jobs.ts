@@ -73,7 +73,7 @@ function reopens(
  * Insert new jobs. For jobs already seen (same dedupe hash), merge the source list, link the company when its own
  * board lists a job an aggregator found first, and reopen a worker-closed job its board lists again.
  * firstSeenAt is never touched, and status only by a reopen, so a re-seen job is not "new" again.
- * Safe when several sources upsert the same job at once.
+ * Safe when several sources upsert the same job at once. Ingest reports `inserted`; `updated` is for tests.
  */
 export async function upsertJobs(
   db: Db,

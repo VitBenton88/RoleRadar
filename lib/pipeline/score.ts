@@ -22,7 +22,7 @@ export type ScoreResult = {
 
 const RATE_LIMIT_RE = /\b429\b|RESOURCE_EXHAUSTED|rate limit|quota/i;
 const UNAVAILABLE_RE = /\b503\b|UNAVAILABLE|high demand|overloaded/i;
-/** Errors that would fail the rest of the batch too: stop and retry next cycle. */
+/** Errors that would fail the rest of the batch too: stop and retry next cycle. Daily quota is checked first: its errors match RATE_LIMIT_RE too. */
 function batchStop(err: unknown): ScoreResult["skipped"] {
   if (isDailyQuota(err)) return "daily_quota";
   if (RATE_LIMIT_RE.test(errorMessage(err))) return "rate_limited";
@@ -47,7 +47,7 @@ const fitReplySchema = z.object({
 });
 
 /**
- * Score jobs posted in the last FRESH_DAYS that have no score yet, freshest first. A failure writes no score, so the job
+ * Score jobs posted (or, undated, first seen) in the last FRESH_DAYS that have no score yet, freshest first. A failure writes no score, so the job
  * is retried next cycle; rate limits and quota retry indefinitely, other failures up to MAX_SCORE_FAILURES times.
  */
 export async function scorePending(
@@ -89,6 +89,7 @@ async function scoreBatch(
       const fit = fitReplySchema.parse(await llm.json(prompt, fitScoreSchema(askLocation)));
       if (askLocation && fit.locClass) {
         await db.update(jobs).set({ locClass: fit.locClass }).where(eq(jobs.id, job.id));
+        // No score row: rejected jobs are never pending again, so it isn't retried.
         if (fit.locClass === "reject") continue;
       }
       await db.insert(scores).values({

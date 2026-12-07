@@ -18,7 +18,7 @@ type Env = Record<string, string | undefined>;
  * Free-tier quotas are per model, so scoring falls through these in order when one is
  * overloaded or out of today's quota. Lite models judge a little less sharply but are fine for ranking.
  */
-export const DEFAULT_GEMINI_MODELS = [
+const DEFAULT_GEMINI_MODELS = [
   "gemini-3.8-flash",
   "gemini-3.6-flash",
   "gemini-3.5-flash",

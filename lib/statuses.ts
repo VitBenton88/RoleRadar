@@ -23,7 +23,7 @@ export const isPatchableStatus = (v: unknown): v is PatchableStatus =>
   typeof v === "string" && (PATCHABLE_STATUSES as readonly string[]).includes(v);
 
 /** What undo may put a job back to: anything but closed (undo reopens closed jobs, it never closes them). */
-export const RESTORABLE_STATUSES = ["new", "seen", "queued", "applied", "dismissed"] as const satisfies readonly JobStatus[];
+const RESTORABLE_STATUSES = ["new", "seen", "queued", "applied", "dismissed"] as const satisfies readonly JobStatus[];
 export type RestorableStatus = (typeof RESTORABLE_STATUSES)[number];
 
 const isRestorableStatus = (v: unknown): v is RestorableStatus =>
