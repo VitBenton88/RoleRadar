@@ -1,26 +1,17 @@
-import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { eq, sql } from "drizzle-orm";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { checkIntegrity, getDb, isMigrationRace, maintainDb, migrate } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
 import { jobs } from "@/lib/db/schema";
 import { upsertJobs } from "@/lib/repo/jobs";
 import { testDb } from "../helpers/db";
+import { tempDirs } from "../helpers/tmp";
 
-const dirs: string[] = [];
-/** A temp folder removed after each test. */
-const tempDir = () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "roleradar-"));
-  dirs.push(dir);
-  return dir;
-};
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+const tempDir = tempDirs("roleradar-");
 
 describe("db client", () => {
   it("migrates and round-trips a job", async () => {

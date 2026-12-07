@@ -1,7 +1,7 @@
 import { createFallbackLlm } from "./fallback";
 import { createGemini } from "./gemini";
 import { createOllama } from "./ollama";
-import { createRateLimiter } from "./rateLimit";
+import { createRateLimiter } from "./rate-limit";
 
 export interface Llm {
   name: string;

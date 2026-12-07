@@ -1,27 +1,19 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createClient } from "@libsql/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { backupDb, BACKUPS_KEPT } from "@/lib/db/backup";
 import { getDb, migrate } from "@/lib/db/client";
 import { moveDatabase } from "@/lib/db/move";
 import { getProfile, saveProfile } from "@/lib/repo/profile";
 import { upsertJobs } from "@/lib/repo/jobs";
 import { testDb } from "../helpers/db";
+import { tempDirs } from "../helpers/tmp";
 
 const DAY = 86_400_000;
 const NOV_30 = new Date(2026, 10, 30, 3, 30).getTime();
-const dirs: string[] = [];
-/** Temp folder with a space in its name, like "Application Support"; removed after each test. */
-const tempDir = () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "role radar-"));
-  dirs.push(dir);
-  return dir;
-};
-afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+/** Temp folders with a space in their name, like "Application Support". */
+const tempDir = tempDirs("role radar-");
 
 const job = {
   source: "t",

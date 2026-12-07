@@ -2,30 +2,14 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { companies, jobs, scores } from "@/lib/db/schema";
 import type { JobStatus } from "@/lib/statuses";
-import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { closeJob, closeMissingJobs, countJobs, getJob, listJobs, markSeen, parseJobId, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { testDb } from "../helpers/db";
-
-function job(over: Partial<NormalizedJob> = {}): NormalizedJob & { locClass: "remote_us" } {
-  return {
-    source: "greenhouse",
-    company: "Acme",
-    title: "Frontend Engineer",
-    locationText: "Remote - US",
-    remote: true,
-    description: "Build UIs",
-    applyUrl: "https://boards.greenhouse.io/acme/jobs/1",
-    ats: "greenhouse",
-    postedAt: 1000,
-    locClass: "remote_us",
-    ...over,
-  };
-}
+import { idsByTitle, makeJob, scoreRow } from "../helpers/jobs";
 
 describe("upsertJobs", () => {
   it("inserts new jobs as status new", async () => {
     const db = await testDb();
-    expect(await upsertJobs(db, [job()], 5000)).toEqual({ inserted: 1, updated: 0 });
+    expect(await upsertJobs(db, [makeJob()], 5000)).toEqual({ inserted: 1, updated: 0 });
     const [row] = await listJobs(db, {});
     expect(row.status).toBe("new");
     expect(row.firstSeenAt).toBe(5000);
@@ -34,12 +18,12 @@ describe("upsertJobs", () => {
 
   it("re-seeing a job merges sources without resetting it", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job()], 5000);
+    await upsertJobs(db, [makeJob()], 5000);
     const [first] = await listJobs(db, {});
     await setJobStatus(db, first.id, "seen");
 
     // a differently worded company and location still match (see dedupeHash)
-    const res = await upsertJobs(db, [job({ source: "remotive", company: "Acme, Inc.", locationText: "USA" })], 9000);
+    const res = await upsertJobs(db, [makeJob({ source: "remotive", company: "Acme, Inc.", locationText: "USA" })], 9000);
     expect(res).toEqual({ inserted: 0, updated: 1 });
 
     const all = await listJobs(db, {});
@@ -51,14 +35,14 @@ describe("upsertJobs", () => {
 
   it("does not duplicate a source on repeat polls", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job()], 1);
-    await upsertJobs(db, [job()], 2);
+    await upsertJobs(db, [makeJob()], 1);
+    await upsertJobs(db, [makeJob()], 2);
     expect((await listJobs(db, {}))[0].sources).toEqual(["greenhouse"]);
   });
 
   it("collapses duplicates inside one batch", async () => {
     const db = await testDb();
-    expect(await upsertJobs(db, [job(), job({ source: "hn" })], 1)).toEqual({ inserted: 1, updated: 1 });
+    expect(await upsertJobs(db, [makeJob(), makeJob({ source: "hn" })], 1)).toEqual({ inserted: 1, updated: 1 });
     expect((await listJobs(db, {}))[0].sources).toEqual(["greenhouse", "hn"]);
   });
 });
@@ -66,13 +50,13 @@ describe("upsertJobs", () => {
 describe("listJobs", () => {
   it("sorts by score desc with unscored last, then newest first, and filters", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job({ title: "A Frontend" })], 1);
-    await upsertJobs(db, [job({ title: "B Frontend" })], 2);
-    await upsertJobs(db, [job({ title: "C Frontend", locationText: "Miami, FL" }) as never], 3);
-    const byTitle = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
+    await upsertJobs(db, [makeJob({ title: "A Frontend" })], 1);
+    await upsertJobs(db, [makeJob({ title: "B Frontend" })], 2);
+    await upsertJobs(db, [makeJob({ title: "C Frontend", locationText: "Miami, FL", locClass: "south_florida" })], 3);
+    const byTitle = await idsByTitle(db);
     await db.insert(scores).values([
-      { jobId: byTitle["A Frontend"], score: 90, reasons: [], redFlags: [], model: "t", createdAt: 1 },
-      { jobId: byTitle["B Frontend"], score: 60, reasons: [], redFlags: [], model: "t", createdAt: 1 },
+      scoreRow(byTitle["A Frontend"], 90, 1),
+      scoreRow(byTitle["B Frontend"], 60, 1),
     ]);
 
     expect((await listJobs(db, {})).map((j) => j.title)).toEqual(["A Frontend", "B Frontend", "C Frontend"]);
@@ -83,10 +67,10 @@ describe("listJobs", () => {
 
   it("searches applied jobs only, and counts them with the same filters", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job({ title: "React Frontend", company: "Acme" })], 1);
-    await upsertJobs(db, [job({ title: "Vue Frontend", company: "Globex" })], 2);
-    await upsertJobs(db, [job({ title: "React UI Engineer", company: "Initech" })], 3);
-    const byTitle = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
+    await upsertJobs(db, [makeJob({ title: "React Frontend", company: "Acme" })], 1);
+    await upsertJobs(db, [makeJob({ title: "Vue Frontend", company: "Globex" })], 2);
+    await upsertJobs(db, [makeJob({ title: "React UI Engineer", company: "Initech" })], 3);
+    const byTitle = await idsByTitle(db);
     await setJobStatus(db, byTitle["React Frontend"], "applied");
     await setJobStatus(db, byTitle["Vue Frontend"], "applied");
 
@@ -100,9 +84,9 @@ describe("listJobs", () => {
 
   it("can order by most recently applied, ahead of best match", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job({ title: "A Frontend" }), job({ title: "B Frontend" }), job({ title: "C Frontend" })], 1);
-    const byTitle = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
-    await db.insert(scores).values({ jobId: byTitle["A Frontend"], score: 95, reasons: [], redFlags: [], model: "t", createdAt: 1 });
+    await upsertJobs(db, [makeJob({ title: "A Frontend" }), makeJob({ title: "B Frontend" }), makeJob({ title: "C Frontend" })], 1);
+    const byTitle = await idsByTitle(db);
+    await db.insert(scores).values(scoreRow(byTitle["A Frontend"], 95, 1));
     await setJobStatus(db, byTitle["A Frontend"], "applied", 100);
     await setJobStatus(db, byTitle["B Frontend"], "applied", 300);
     await setJobStatus(db, byTitle["C Frontend"], "applied", 200);
@@ -114,17 +98,17 @@ describe("listJobs", () => {
 
   it("postedSince keeps jobs posted (or, if undated, first seen) at or after the cutoff", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job({ title: "Old Frontend", postedAt: 100 })], 900);
-    await upsertJobs(db, [job({ title: "New Frontend", postedAt: 600 })], 900);
-    await upsertJobs(db, [job({ title: "Undated Frontend", postedAt: null })], 700);
+    await upsertJobs(db, [makeJob({ title: "Old Frontend", postedAt: 100 })], 900);
+    await upsertJobs(db, [makeJob({ title: "New Frontend", postedAt: 600 })], 900);
+    await upsertJobs(db, [makeJob({ title: "Undated Frontend", postedAt: null })], 700);
     expect((await listJobs(db, { postedSince: 500 })).map((j) => j.title)).toEqual(["New Frontend", "Undated Frontend"]);
   });
 
   it("offset skips that many rows in best-match order, and countJobs ignores it", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job({ title: "A Frontend" })], 3);
-    await upsertJobs(db, [job({ title: "B Frontend" })], 2);
-    await upsertJobs(db, [job({ title: "C Frontend" })], 1);
+    await upsertJobs(db, [makeJob({ title: "A Frontend" })], 3);
+    await upsertJobs(db, [makeJob({ title: "B Frontend" })], 2);
+    await upsertJobs(db, [makeJob({ title: "C Frontend" })], 1);
     expect((await listJobs(db, { limit: 2, offset: 1 })).map((j) => j.title)).toEqual(["B Frontend", "C Frontend"]);
     expect(await listJobs(db, { offset: 3 })).toEqual([]);
     expect(await countJobs(db, { limit: 1, offset: 2 })).toBe(3);
@@ -138,7 +122,7 @@ describe("listJobs", () => {
 describe("rejected jobs", () => {
   it("are hidden from listJobs unless asked for", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job(), { ...job({ title: "Other Frontend" }), locClass: "reject" as never }]);
+    await upsertJobs(db, [makeJob(), makeJob({ title: "Other Frontend", locClass: "reject" })]);
     expect((await listJobs(db, {})).map((j) => j.title)).toEqual(["Frontend Engineer"]);
     expect((await listJobs(db, { locClass: "reject" })).map((j) => j.title)).toEqual(["Other Frontend"]);
   });
@@ -147,7 +131,7 @@ describe("rejected jobs", () => {
 describe("applied tracking", () => {
   it("stamps appliedAt when marked applied and clears it when unchecked", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job()]);
+    await upsertJobs(db, [makeJob()]);
     const [j] = await listJobs(db, {});
     await setJobStatus(db, j.id, "applied", 5000);
     expect(await getJob(db, j.id)).toMatchObject({ status: "applied", appliedAt: 5000 });
@@ -157,7 +141,7 @@ describe("applied tracking", () => {
 
   it("re-marking an applied job keeps its original date", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job()]);
+    await upsertJobs(db, [makeJob()]);
     const [j] = await listJobs(db, {});
     await setJobStatus(db, j.id, "applied", 5000);
     await setJobStatus(db, j.id, "applied", 9000);
@@ -168,7 +152,7 @@ describe("applied tracking", () => {
 describe("listJobs payload and search", () => {
   it("leaves out the description, which list pages never show", async () => {
     const db = await testDb();
-    await upsertJobs(db, [job({ description: "x".repeat(5000) })]);
+    await upsertJobs(db, [makeJob({ description: "x".repeat(5000) })]);
     const [row] = await listJobs(db, {});
     expect(row).not.toHaveProperty("description");
     expect((await getJob(db, row.id))?.description).toHaveLength(5000);
@@ -177,10 +161,10 @@ describe("listJobs payload and search", () => {
   it("matches _ and % literally instead of dropping them", async () => {
     const db = await testDb();
     await upsertJobs(db, [
-      job({ title: "Node_JS Frontend", applyUrl: "https://x/1" }),
-      job({ title: "NodeJS Frontend", applyUrl: "https://x/2" }),
-      job({ title: "Frontend 100% Remote", applyUrl: "https://x/3" }),
-      job({ title: "Frontend 1000 Remote", applyUrl: "https://x/4" }),
+      makeJob({ title: "Node_JS Frontend", applyUrl: "https://x/1" }),
+      makeJob({ title: "NodeJS Frontend", applyUrl: "https://x/2" }),
+      makeJob({ title: "Frontend 100% Remote", applyUrl: "https://x/3" }),
+      makeJob({ title: "Frontend 1000 Remote", applyUrl: "https://x/4" }),
     ]);
     expect((await listJobs(db, { q: "node_js" })).map((j) => j.title)).toEqual(["Node_JS Frontend"]);
     expect((await listJobs(db, { q: "100%" })).map((j) => j.title)).toEqual(["Frontend 100% Remote"]);
@@ -190,7 +174,7 @@ describe("listJobs payload and search", () => {
 describe("markSeen (opening a job)", () => {
   async function oneJob() {
     const db = await testDb();
-    await upsertJobs(db, [job()], 1000);
+    await upsertJobs(db, [makeJob()], 1000);
     const [{ id }] = await listJobs(db, {});
     return { db, id };
   }
@@ -221,7 +205,7 @@ describe("markSeen (opening a job)", () => {
 describe("restoreJobStatus (undo)", () => {
   async function oneJob() {
     const db = await testDb();
-    await upsertJobs(db, [job()]);
+    await upsertJobs(db, [makeJob()]);
     const [j] = await listJobs(db, {});
     return { db, id: j.id };
   }
@@ -273,7 +257,7 @@ async function withCompanies(db: Awaited<ReturnType<typeof testDb>>) {
 describe("closeJob (you mark a posting closed)", () => {
   async function oneJob() {
     const db = await testDb();
-    await upsertJobs(db, [job()]);
+    await upsertJobs(db, [makeJob()]);
     const [j] = await listJobs(db, {});
     return { db, id: j.id };
   }
@@ -327,8 +311,8 @@ describe("closeJob (you mark a posting closed)", () => {
     await withCompanies(db);
     await db.update(jobs).set({ companyId: 7 }).where(eq(jobs.id, id));
     await closeJob(db, id);
-    await upsertJobs(db, [job({ source: "remotive" })]);
-    await upsertJobs(db, [{ ...job({ source: "greenhouse" }), companyId: 7 }]);
+    await upsertJobs(db, [makeJob({ source: "remotive" })]);
+    await upsertJobs(db, [{ ...makeJob({ source: "greenhouse" }), companyId: 7 }]);
     const [j] = await listJobs(db, all);
     expect(j).toMatchObject({ status: "closed", closedByUser: true });
     expect(j.sources).toEqual(["greenhouse", "remotive"]);
@@ -338,7 +322,7 @@ describe("closeJob (you mark a posting closed)", () => {
 describe("reopening jobs the worker closed", () => {
   async function workerClosed(companyId: number | null) {
     const db = await testDb();
-    await upsertJobs(db, [job()]);
+    await upsertJobs(db, [makeJob()]);
     const [j] = await listJobs(db, {});
     await withCompanies(db);
     if (companyId !== null) await db.update(jobs).set({ companyId }).where(eq(jobs.id, j.id));
@@ -348,19 +332,19 @@ describe("reopening jobs the worker closed", () => {
 
   it("reopens as seen when its own company's board lists it again", async () => {
     const { db, id } = await workerClosed(7);
-    await upsertJobs(db, [{ ...job(), companyId: 7 }]);
+    await upsertJobs(db, [{ ...makeJob(), companyId: 7 }]);
     expect((await getJob(db, id))?.status).toBe("seen");
   });
 
   it("stays closed when an aggregator feed repeats it", async () => {
     const { db, id } = await workerClosed(7);
-    await upsertJobs(db, [job({ source: "remotive" })]);
+    await upsertJobs(db, [makeJob({ source: "remotive" })]);
     expect((await getJob(db, id))?.status).toBe("closed");
   });
 
   it("stays closed when a different company's board returns the same job", async () => {
     const { db, id } = await workerClosed(7);
-    await upsertJobs(db, [{ ...job(), companyId: 8 }]);
+    await upsertJobs(db, [{ ...makeJob(), companyId: 8 }]);
     expect((await getJob(db, id))?.status).toBe("closed");
   });
 });
@@ -369,8 +353,8 @@ describe("upsertJobs from sources running at once", () => {
   it("lets two sources add the same new job without failing", async () => {
     const db = await testDb();
     const results = await Promise.all([
-      upsertJobs(db, [job({ source: "remotive" })], 1),
-      upsertJobs(db, [{ ...job(), companyId: null }], 1),
+      upsertJobs(db, [makeJob({ source: "remotive" })], 1),
+      upsertJobs(db, [{ ...makeJob(), companyId: null }], 1),
     ]);
     expect(results.map((r) => r.inserted).sort()).toEqual([0, 1]);
     const all = await listJobs(db, {});
@@ -383,8 +367,8 @@ describe("a job an aggregator found first", () => {
   it("is linked to its company when the company's own board lists it", async () => {
     const db = await testDb();
     await withCompanies(db);
-    await upsertJobs(db, [job({ source: "jsearch", applyUrl: "https://aggregator.example/acme-frontend" })]);
-    await upsertJobs(db, [{ ...job(), companyId: 7 }]);
+    await upsertJobs(db, [makeJob({ source: "jsearch", applyUrl: "https://aggregator.example/acme-frontend" })]);
+    await upsertJobs(db, [{ ...makeJob(), companyId: 7 }]);
     const [row] = await listJobs(db, {});
     expect(row.companyId).toBe(7);
     expect(row.applyUrl).toBe("https://boards.greenhouse.io/acme/jobs/1");
@@ -396,8 +380,8 @@ describe("a job an aggregator found first", () => {
   it("keeps the company it already has", async () => {
     const db = await testDb();
     await withCompanies(db);
-    await upsertJobs(db, [{ ...job(), companyId: 7 }]);
-    await upsertJobs(db, [{ ...job({ applyUrl: "https://jobs.lever.co/other/1" }), companyId: 8 }]);
+    await upsertJobs(db, [{ ...makeJob(), companyId: 7 }]);
+    await upsertJobs(db, [{ ...makeJob({ applyUrl: "https://jobs.lever.co/other/1" }), companyId: 8 }]);
     const [row] = await listJobs(db, {});
     expect(row.companyId).toBe(7);
     expect(row.applyUrl).toBe("https://boards.greenhouse.io/acme/jobs/1");
@@ -409,7 +393,7 @@ describe("closeMissingJobs", () => {
     const db = await testDb();
     await withCompanies(db);
     const titles = ["Frontend Engineer", "React Developer", "Fullstack Engineer", "UI Engineer"];
-    await upsertJobs(db, titles.map((title) => ({ ...job({ title }), companyId: 7 })));
+    await upsertJobs(db, titles.map((title) => ({ ...makeJob({ title }), companyId: 7 })));
     const rows = await listJobs(db, {});
     const byTitle = (t: string) => rows.find((r) => r.title === t)!;
     return { db, byTitle };

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createRateLimiter } from "@/lib/llm/rateLimit";
+import { createRateLimiter } from "@/lib/llm/rate-limit";
 
 describe("createRateLimiter", () => {
   afterEach(() => vi.useRealTimers());

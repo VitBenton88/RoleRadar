@@ -8,7 +8,9 @@ import { listJobs, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { saveProfile } from "@/lib/repo/profile";
 import { recordRun } from "@/lib/repo/runs";
 import { GOV_JOBS_KEY, setBoolSetting, setSourceEnabled } from "@/lib/repo/settings";
+import type { Db } from "@/lib/db/client";
 import { testDb } from "../helpers/db";
+import { idsByTitle, scoreRow } from "../helpers/jobs";
 
 const T = 1_000_000;
 
@@ -32,13 +34,12 @@ async function seeded() {
   return db;
 }
 
-const idOf = async (db: Awaited<ReturnType<typeof testDb>>, title: string) =>
-  (await listJobs(db, {})).find((j) => j.title === title)!.id;
+const idOf = async (db: Db, title: string) => (await idsByTitle(db))[title];
 
 describe("getDashboard", () => {
   it("lists unopened jobs as new, best match first", async () => {
     const db = await seeded();
-    await db.insert(scores).values({ jobId: await idOf(db, "Old Frontend"), score: 90, reasons: [], redFlags: [], model: "t", createdAt: T });
+    await db.insert(scores).values(scoreRow(await idOf(db, "Old Frontend"), 90, T));
     const d = await getDashboard(db, T + 10);
     expect(d.newJobs.map((j) => j.title)).toEqual(["Old Frontend", "New Frontend"]);
   });
@@ -99,8 +100,8 @@ describe("getDashboard", () => {
     await upsertJobs(db, [job("Rejected Frontend", "reject")], T + 2);
     const rejectedId = (await listJobs(db, { locClass: "reject" }))[0].id;
     await db.insert(scores).values([
-      { jobId: await idOf(db, "Old Frontend"), score: 90, reasons: [], redFlags: [], model: "t", createdAt: T },
-      { jobId: rejectedId, score: 95, reasons: [], redFlags: [], model: "t", createdAt: T },
+      scoreRow(await idOf(db, "Old Frontend"), 90, T),
+      scoreRow(rejectedId, 95, T),
     ]);
 
     const d = await getDashboard(db, T + 10);
@@ -113,8 +114,8 @@ describe("getDashboard", () => {
     const oldId = await idOf(db, "Old Frontend");
     const newId = await idOf(db, "New Frontend");
     await db.insert(scores).values([
-      { jobId: oldId, score: 74, reasons: [], redFlags: [], model: "t", createdAt: T },
-      { jobId: newId, score: 80, reasons: [], redFlags: [], model: "t", createdAt: T },
+      scoreRow(oldId, 74, T),
+      scoreRow(newId, 80, T),
     ]);
     expect((await getDashboard(db, T)).topMatches.map((j) => j.title)).toEqual(["New Frontend"]);
     await setJobStatus(db, newId, "applied");
@@ -129,7 +130,7 @@ describe("getDashboard", () => {
     await upsertJobs(db, [{ ...job("Fresh Frontend"), postedAt: now - 3 * DAY }], now);
     await upsertJobs(db, [job("Undated Old Frontend")], now - 20 * DAY); // no postedAt: first seen 20 days ago
     for (const t of ["Stale Frontend", "Fresh Frontend", "Undated Old Frontend"]) {
-      await db.insert(scores).values({ jobId: await idOf(db, t), score: 95, reasons: [], redFlags: [], model: "t", createdAt: now });
+      await db.insert(scores).values(scoreRow(await idOf(db, t), 95, now));
     }
     expect((await getDashboard(db, now)).topMatches.map((j) => j.title)).toEqual(["Fresh Frontend"]);
   });
@@ -139,7 +140,7 @@ describe("getDashboard", () => {
     await upsertJobs(db, [{ ...job("Ancient Frontend"), postedAt: 1 }], T);
     const ancient = await idOf(db, "Ancient Frontend");
     const old = await idOf(db, "Old Frontend");
-    await db.insert(scores).values({ jobId: old, score: 60, reasons: [], redFlags: [], model: "t", createdAt: T });
+    await db.insert(scores).values(scoreRow(old, 60, T));
     await setJobStatus(db, ancient, "queued"); // unscored
     await setJobStatus(db, old, "queued");
     const d = await getDashboard(db, T + 100 * 86_400_000);
@@ -158,7 +159,7 @@ describe("getDashboard", () => {
     const db = await seeded();
     const oldId = await idOf(db, "Old Frontend");
     const startOfToday = new Date(T + 10).setHours(0, 0, 0, 0);
-    await db.insert(scores).values({ jobId: oldId, score: 50, reasons: [], redFlags: [], model: "t", createdAt: startOfToday + 1 });
+    await db.insert(scores).values(scoreRow(oldId, 50, startOfToday + 1));
     const d = await getDashboard(db, T + 10);
     expect(d.counts).toEqual({ unscored: 1, scoredToday: 1 });
   });
