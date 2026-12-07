@@ -37,3 +37,14 @@ describe("discoverCompanies", () => {
     expect(acme).toMatchObject({ ats: "ashby", discoveredVia: "jsearch", status: "active" });
   });
 });
+
+describe("seedCompanies", () => {
+  it("inserts once and ignores repeats", async () => {
+    const db = await testDb();
+    const list = [{ name: "Vercel", ats: "greenhouse" as const, slug: "vercel" }];
+    expect(await seedCompanies(db, list)).toBe(1);
+    expect(await seedCompanies(db, list)).toBe(0);
+    const [c] = await listCompanies(db);
+    expect(c).toMatchObject({ slug: "vercel", discoveredVia: "seed", status: "active" });
+  });
+});

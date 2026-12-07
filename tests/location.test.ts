@@ -3,7 +3,7 @@ import { classifyJobLocation, classifyLocation } from "@/lib/location";
 
 describe("classifyLocation", () => {
   it.each([
-    // from the plan
+    // the core shapes
     ["Remote - US", undefined, "remote_us"],
     ["Remote (EMEA)", undefined, "reject"],
     ["Fort Lauderdale, FL (Hybrid)", undefined, "south_florida"],
@@ -54,7 +54,7 @@ describe("classifyLocation", () => {
     ["Remote US", undefined, "remote_us"],
     ["Hybrid", undefined, "unknown"],
     ["Miami, Oklahoma", undefined, "reject"],
-    // remote + a place we can't confirm as US → let the LLM decide
+    // remote + a place: a known non-US place rejects, an unknown one goes to the LLM
     ["Sweden (Remote)", undefined, "reject"],
     ["Lisbon (Remote)", undefined, "unknown"], // a place the rules don't know: LLM decides
     ["Remote - Austin, TX", undefined, "remote_us"],
@@ -84,7 +84,7 @@ describe("classifyLocation", () => {
     ["Florida", undefined, "unknown"],
     ["Florida, United States", undefined, "unknown"],
     ["FL", undefined, "unknown"],
-    ["Greece", undefined, "reject"], // remote flag alone may be worldwide; let the LLM decide
+    ["Greece", undefined, "reject"], // a bare non-US country rejects
   ] as const)("%j (remote=%s) → %s", (text, remote, expected) => {
     expect(classifyLocation(text, remote)).toBe(expected);
   });

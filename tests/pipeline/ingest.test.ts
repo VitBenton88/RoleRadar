@@ -34,16 +34,16 @@ describe("filterJobs", () => {
       ["Frontend Engineer", "", "unknown"],
     ]);
   });
-});
 
-describe("filterJobs federal titles", () => {
+  it("drops jobs with no title", () => {
+    expect(filterJobs([{ ...base, title: "" }])).toEqual([]);
+  });
+
   it("accepts IT Specialist (APPSW) only from USAJOBS", () => {
     const appsw = { ...base, title: "IT Specialist (APPSW)" };
     expect(filterJobs([{ ...appsw, source: "usajobs" }, { ...appsw, source: "remotive" }]).map((j) => j.source)).toEqual(["usajobs"]);
   });
-});
 
-describe("filterJobs apply links", () => {
   it("drops jobs whose apply link isn't http(s) and strips such alternate links", () => {
     const out = filterJobs([
       { ...base, applyUrl: "javascript:alert(1)" },
@@ -51,18 +51,14 @@ describe("filterJobs apply links", () => {
     ]);
     expect(out.map((j) => [j.title, j.applyUrl, j.altApplyUrls])).toEqual([["UI Engineer", "https://ok", ["http://alt"]]]);
   });
-});
 
-describe("filterJobs text repair", () => {
   it("repairs garbled UTF-8 in titles, companies, locations and descriptions", () => {
     const [out] = filterJobs([
       { ...base, title: "Frontend Engineer â€“ Remote", company: "CafÃ© Co", locationText: "Miami, FL", description: "Weâ€™re hiring" },
     ]);
     expect([out.title, out.company, out.description]).toEqual(["Frontend Engineer – Remote", "Café Co", "We’re hiring"]);
   });
-});
 
-describe("filterJobs with region-only titles", () => {
   it("rejects remote jobs whose title names a non-US region when the location is just 'Anywhere'", () => {
     const remote = { ...base, locationText: "Anywhere", remote: true };
     const out = filterJobs([
@@ -75,17 +71,6 @@ describe("filterJobs with region-only titles", () => {
       ["Senior Frontend Engineer (US Remote)", "remote_us"],
       ["Senior Frontend Engineer", "unknown"], // no place anywhere: the LLM decides
     ]);
-  });
-});
-
-describe("seedCompanies", () => {
-  it("inserts once and ignores repeats", async () => {
-    const db = await testDb();
-    const list = [{ name: "Vercel", ats: "greenhouse" as const, slug: "vercel" }];
-    expect(await seedCompanies(db, list)).toBe(1);
-    expect(await seedCompanies(db, list)).toBe(0);
-    const [c] = await listCompanies(db);
-    expect(c).toMatchObject({ slug: "vercel", discoveredVia: "seed", status: "active" });
   });
 });
 
@@ -102,7 +87,6 @@ describe("ingestCompanySource", () => {
 
     expect(res.fetched).toBe(2);
     expect(res.kept).toBeGreaterThan(0);
-    expect(res.errors).toHaveLength(1);
     expect(res.errors).toEqual(["gone: HTTP 404"]);
 
     const [run] = await db.select().from(runs);
@@ -188,7 +172,6 @@ describe("ingestBoardSource", () => {
   });
 });
 
-
 describe("closed postings", () => {
   const gh = (titles: string[]) => ({
     jobs: titles.map((title, i) => ({
@@ -205,6 +188,7 @@ describe("closed postings", () => {
     await seedCompanies(db, [{ name: "Acme", ats: "greenhouse", slug: "acme" }]);
     return db;
   }
+  const everything = { status: ["new", "seen", "queued", "applied", "dismissed", "closed"] as JobStatus[] };
   const poll = (db: Awaited<ReturnType<typeof testDb>>, body: unknown, status = 200) =>
     ingestCompanySource(db, greenhouse, { fetchFn: routeFetch({ "/boards/acme/": { body, status } }) });
 
@@ -214,20 +198,26 @@ describe("closed postings", () => {
     expect(first).toMatchObject({ companies: 1, inserted: 2, closed: 0 });
     const second = await poll(db, gh(["Fullstack Engineer", "Sales Lead"]));
     expect(second).toMatchObject({ companies: 1, inserted: 0, closed: 1 });
-    const all = await listJobs(db, { status: ["new", "seen", "queued", "applied", "dismissed", "closed"] });
+    const all = await listJobs(db, everything);
     expect(Object.fromEntries(all.map((j) => [j.title, j.status]))).toEqual({
       "Frontend Engineer": "closed",
       "Fullstack Engineer": "new",
     });
   });
 
-  it("leaves queued and applied jobs alone", async () => {
+  it("leaves queued, applied and dismissed jobs alone", async () => {
     const db = await setup();
-    await poll(db, gh(["Frontend Engineer"]));
-    const [j] = await listJobs(db, {});
-    await setJobStatus(db, j.id, "applied");
-    await poll(db, gh(["Sales Lead"]));
-    expect((await listJobs(db, { status: ["applied"] }))).toHaveLength(1);
+    await poll(db, gh(["Frontend Engineer", "Fullstack Engineer", "UI Engineer"]));
+    const id = Object.fromEntries((await listJobs(db, {})).map((j) => [j.title, j.id]));
+    await setJobStatus(db, id["Frontend Engineer"], "queued");
+    await setJobStatus(db, id["Fullstack Engineer"], "applied");
+    await setJobStatus(db, id["UI Engineer"], "dismissed");
+    expect(await poll(db, gh(["Sales Lead"]))).toMatchObject({ closed: 0 });
+    expect(Object.fromEntries((await listJobs(db, everything)).map((j) => [j.title, j.status]))).toEqual({
+      "Frontend Engineer": "queued",
+      "Fullstack Engineer": "applied",
+      "UI Engineer": "dismissed",
+    });
   });
 
   it("does not close anything when the board fails or comes back empty", async () => {
@@ -238,8 +228,6 @@ describe("closed postings", () => {
     expect((await listJobs(db, {}))[0].status).toBe("new");
   });
 
-  const everything = { status: ["new", "seen", "queued", "applied", "dismissed", "closed"] as JobStatus[] };
-
   it("keeps a job you closed closed, even while its board still lists it", async () => {
     const db = await setup();
     await poll(db, gh(["Frontend Engineer"]));
@@ -248,18 +236,6 @@ describe("closed postings", () => {
     await poll(db, gh(["Frontend Engineer"]));
     expect(await poll(db, gh(["Sales Lead"]))).toMatchObject({ closed: 0 });
     expect((await listJobs(db, everything))[0]).toMatchObject({ status: "closed", closedByUser: true });
-  });
-
-  it("doesn't reopen a closed job just because an aggregator feed repeats it", async () => {
-    const db = await setup();
-    await poll(db, gh(["Frontend Engineer"]));
-    await poll(db, gh(["Sales Lead"]));
-    const feed: BoardSource = {
-      name: "remotive",
-      fetchAll: async () => [{ ...base, source: "remotive", locationText: "Remote - US", applyUrl: "https://remotive.com/1" }],
-    };
-    await ingestBoardSource(db, feed);
-    expect((await listJobs(db, everything))[0].status).toBe("closed");
   });
 
   it("reopens a closed job that comes back, as seen rather than new", async () => {

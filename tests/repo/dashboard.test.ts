@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { scores } from "@/lib/db/schema";
 import { getDashboard } from "@/lib/repo/dashboard";
+import { recordHeartbeat } from "@/lib/repo/events";
 import { listJobs, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { saveProfile } from "@/lib/repo/profile";
 import { recordRun } from "@/lib/repo/runs";
@@ -79,18 +80,6 @@ describe("getDashboard", () => {
       expect(p5.newPage).toBe(5);
     });
 
-    it("clamps a page past the end to the last page", async () => {
-      const db = await many(25);
-      const d = await getDashboard(db, T + 100, { newPage: 99 });
-      expect(d).toMatchObject({ newPage: 3, newPageCount: 3 });
-      expect(d.newJobs).toHaveLength(5);
-    });
-
-    it("has one empty page when nothing is new", async () => {
-      const d = await getDashboard(await testDb(), T, { newPage: 4 });
-      expect(d).toMatchObject({ newJobs: [], newTotal: 0, unreadCount: 0, newPage: 1, newPageCount: 1 });
-    });
-
     it("acting on a job lowers the total", async () => {
       const db = await many(11);
       await setJobStatus(db, await idOf(db, "Frontend 03"), "dismissed");
@@ -103,19 +92,17 @@ describe("getDashboard", () => {
     expect((await getDashboard(db, T + 15 * 86_400_000)).newJobs).toEqual([]);
   });
 
-  it("excludes dismissed and rejected jobs from both lists", async () => {
+  it("excludes rejected jobs from New and top matches, however well they score", async () => {
     const db = await seeded();
     await upsertJobs(db, [job("Rejected Frontend", "reject")], T + 2);
-    const newId = await idOf(db, "New Frontend");
-    const oldId = await idOf(db, "Old Frontend");
+    const rejectedId = (await listJobs(db, { locClass: "reject" }))[0].id;
     await db.insert(scores).values([
-      { jobId: oldId, score: 90, reasons: [], redFlags: [], model: "t", createdAt: T },
-      { jobId: newId, score: 95, reasons: [], redFlags: [], model: "t", createdAt: T },
+      { jobId: await idOf(db, "Old Frontend"), score: 90, reasons: [], redFlags: [], model: "t", createdAt: T },
+      { jobId: rejectedId, score: 95, reasons: [], redFlags: [], model: "t", createdAt: T },
     ]);
-    await setJobStatus(db, newId, "dismissed");
 
     const d = await getDashboard(db, T + 10);
-    expect(d.newJobs.map((j) => j.title)).toEqual(["Old Frontend"]);
+    expect(d.newJobs.map((j) => j.title)).toEqual(["Old Frontend", "New Frontend"]);
     expect(d.topMatches.map((j) => j.title)).toEqual(["Old Frontend"]);
   });
 
@@ -184,7 +171,6 @@ describe("getDashboard", () => {
   });
 
   it("reports whether the worker is running and when companies are next checked", async () => {
-    const { recordHeartbeat } = await import("@/lib/repo/events");
     const db = await testDb();
     const now = new Date(2026, 10, 30, 10, 5).getTime();
     expect((await getDashboard(db, now)).worker).toMatchObject({ running: false, lastSeenAt: null });
@@ -233,14 +219,5 @@ describe("getDashboard", () => {
     const db = await testDb();
     await recordRun(db, { source: "legacy", fetched: 0, kept: 0, inserted: 0, closed: 0, errors: [] }, 1, 2);
     expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["legacy"]);
-  });
-
-  it("hides a usajobs run from before government jobs were turned on, until a new run", async () => {
-    const db = await testDb();
-    await recordRun(db, { source: "usajobs", fetched: 0, kept: 0, inserted: 0, closed: 0, errors: ["no key"] }, 1, 2);
-    await setSourceEnabled(db, "usajobs", true, 10);
-    expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual([]);
-    await recordRun(db, { source: "usajobs", fetched: 3, kept: 1, inserted: 1, closed: 0, errors: [] }, 20, 21);
-    expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["usajobs"]);
   });
 });

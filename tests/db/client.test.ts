@@ -1,16 +1,26 @@
-import { mkdtempSync, statSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
-import { describe, expect, it } from "vitest";
+import { eq, sql } from "drizzle-orm";
+import { afterEach, describe, expect, it } from "vitest";
+import { getDb, isMigrationRace, maintainDb, migrate } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
-import { isMigrationRace, maintainDb, migrate } from "@/lib/db/client";
-import { upsertJobs } from "@/lib/repo/jobs";
-import { sql } from "drizzle-orm";
-import { eq } from "drizzle-orm";
 import { jobs } from "@/lib/db/schema";
+import { upsertJobs } from "@/lib/repo/jobs";
 import { testDb } from "../helpers/db";
+
+const dirs: string[] = [];
+/** A temp folder removed after each test. */
+const tempDir = () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "roleradar-"));
+  dirs.push(dir);
+  return dir;
+};
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 describe("db client", () => {
   it("migrates and round-trips a job", async () => {
@@ -37,12 +47,7 @@ describe("db client", () => {
 
 describe("file databases", () => {
   it("use WAL and a busy timeout so the worker and web server can share the file", async () => {
-    const { mkdtempSync } = await import("node:fs");
-    const { tmpdir } = await import("node:os");
-    const path = await import("node:path");
-    const { sql } = await import("drizzle-orm");
-    const { getDb, migrate } = await import("@/lib/db/client");
-    const file = path.join(mkdtempSync(path.join(tmpdir(), "rr-")), "t.db");
+    const file = path.join(tempDir(), "t.db");
     const db = getDb(`file:${file}`);
     await migrate(db);
     const mode = await db.get<{ journal_mode: string }>(sql`PRAGMA journal_mode`);
@@ -54,7 +59,7 @@ describe("file databases", () => {
 
 describe("migrate", () => {
   it("succeeds when the web app and the worker migrate the same new file at once", async () => {
-    const file = path.join(mkdtempSync(path.join(tmpdir(), "roleradar-")), "race.db");
+    const file = path.join(tempDir(), "race.db");
     const open = () => drizzle(createClient({ url: `file:${file}`, timeout: 5000 }), { schema });
     const results = await Promise.allSettled([migrate(open()), migrate(open())]);
     expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
@@ -73,7 +78,7 @@ describe("isMigrationRace", () => {
 
 describe("maintainDb", () => {
   it("empties the write-ahead log", async () => {
-    const file = path.join(mkdtempSync(path.join(tmpdir(), "roleradar-")), "wal.db");
+    const file = path.join(tempDir(), "wal.db");
     const db = drizzle(createClient({ url: `file:${file}` }), { schema });
     await migrate(db);
     await upsertJobs(db, [

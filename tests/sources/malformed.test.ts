@@ -65,21 +65,15 @@ describe("sources skip malformed postings instead of failing the batch", () => {
 
   it("jsearch, which often has no employer name", async () => {
     const db = await testDb();
-    const f = Object.assign(
-      (async () =>
-        new Response(
-          JSON.stringify({
-            data: {
-              jobs: [
-                { job_title: "Frontend Engineer", employer_name: null, job_apply_link: "https://a", job_is_remote: true, job_location: "United States" },
-                { job_title: null, employer_name: "Acme", job_apply_link: "https://b" },
-                { job_title: "UI Engineer", employer_name: "Acme", job_apply_link: "https://c", apply_options: [{ apply_link: null }] },
-              ],
-            },
-          }),
-        )) as unknown as typeof fetch,
-      {},
-    );
+    const f = stubFetch({
+      data: {
+        jobs: [
+          { job_title: "Frontend Engineer", employer_name: null, job_apply_link: "https://a", job_is_remote: true, job_location: "United States" },
+          { job_title: null, employer_name: "Acme", job_apply_link: "https://b" },
+          { job_title: "UI Engineer", employer_name: "Acme", job_apply_link: "https://c", apply_options: [{ apply_link: null }] },
+        ],
+      },
+    });
     const jobs = await createJsearch(db, { apiKey: "k", queries: [{ query: "frontend developer", remote: true }] }).fetchAll(f);
     expect(jobs.map((j) => [j.title, j.company])).toEqual([
       ["Frontend Engineer", ""],
@@ -87,12 +81,5 @@ describe("sources skip malformed postings instead of failing the batch", () => {
       ["UI Engineer", "Acme"],
     ]);
     expect(jobs[2].altApplyUrls).toEqual([]);
-  });
-});
-
-describe("filterJobs", () => {
-  it("drops jobs with no title", () => {
-    const base = { source: "t", company: "Acme", locationText: "Remote - US", remote: true, description: "", applyUrl: "https://x", ats: "other" as const, postedAt: null };
-    expect(filterJobs([{ ...base, title: "" }])).toEqual([]);
   });
 });
