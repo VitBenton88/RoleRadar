@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { companies, jobs, scores, type JobStatus } from "@/lib/db/schema";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
-import { closeJob, countJobs, getJob, listJobs, markSeen, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
+import { closeJob, closeMissingJobs, countJobs, getJob, listJobs, markSeen, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { testDb } from "../helpers/db";
 
 function job(over: Partial<NormalizedJob> = {}): NormalizedJob & { locClass: "remote_us" } {
@@ -361,5 +361,80 @@ describe("reopening jobs the worker closed", () => {
     const { db, id } = await workerClosed(7);
     await upsertJobs(db, [{ ...job(), companyId: 8 }]);
     expect((await getJob(db, id))?.status).toBe("closed");
+  });
+});
+
+describe("upsertJobs from sources running at once", () => {
+  it("lets two sources add the same new job without failing", async () => {
+    const db = await testDb();
+    const results = await Promise.all([
+      upsertJobs(db, [job({ source: "remotive" })], 1),
+      upsertJobs(db, [{ ...job(), companyId: null }], 1),
+    ]);
+    expect(results.map((r) => r.inserted).sort()).toEqual([0, 1]);
+    const all = await listJobs(db, {});
+    expect(all).toHaveLength(1);
+    expect([...all[0].sources].sort()).toEqual(["greenhouse", "remotive"]);
+  });
+});
+
+describe("a job an aggregator found first", () => {
+  it("is linked to its company when the company's own board lists it", async () => {
+    const db = await testDb();
+    await withCompanies(db);
+    await upsertJobs(db, [job({ source: "jsearch", applyUrl: "https://aggregator.example/acme-frontend" })]);
+    await upsertJobs(db, [{ ...job(), companyId: 7 }]);
+    const [row] = await listJobs(db, {});
+    expect(row.companyId).toBe(7);
+    expect(row.applyUrl).toBe("https://boards.greenhouse.io/acme/jobs/1");
+
+    // Now it retires when it leaves that board.
+    expect(await closeMissingJobs(db, 7, ["some-other-hash"])).toBe(1);
+  });
+
+  it("keeps the company it already has", async () => {
+    const db = await testDb();
+    await withCompanies(db);
+    await upsertJobs(db, [{ ...job(), companyId: 7 }]);
+    await upsertJobs(db, [{ ...job({ applyUrl: "https://jobs.lever.co/other/1" }), companyId: 8 }]);
+    const [row] = await listJobs(db, {});
+    expect(row.companyId).toBe(7);
+    expect(row.applyUrl).toBe("https://boards.greenhouse.io/acme/jobs/1");
+  });
+});
+
+describe("closeMissingJobs", () => {
+  async function board() {
+    const db = await testDb();
+    await withCompanies(db);
+    const titles = ["Frontend Engineer", "React Developer", "Fullstack Engineer", "UI Engineer"];
+    await upsertJobs(db, titles.map((title) => ({ ...job({ title }), companyId: 7 })));
+    const rows = await listJobs(db, {});
+    const byTitle = (t: string) => rows.find((r) => r.title === t)!;
+    return { db, byTitle };
+  }
+
+  it("closes new and seen jobs that left the board, and leaves queued and applied ones", async () => {
+    const { db, byTitle } = await board();
+    await setJobStatus(db, byTitle("React Developer").id, "seen");
+    await setJobStatus(db, byTitle("Fullstack Engineer").id, "queued");
+    await setJobStatus(db, byTitle("UI Engineer").id, "applied");
+
+    expect(await closeMissingJobs(db, 7, [byTitle("Frontend Engineer").dedupeHash])).toBe(1);
+    expect((await getJob(db, byTitle("React Developer").id))?.status).toBe("closed");
+    expect((await getJob(db, byTitle("Frontend Engineer").id))?.status).toBe("new");
+    expect((await getJob(db, byTitle("Fullstack Engineer").id))?.status).toBe("queued");
+    expect((await getJob(db, byTitle("UI Engineer").id))?.status).toBe("applied");
+  });
+
+  it("closes every open job when none of the board's jobs passed the filters", async () => {
+    // The caller skips a board that returned nothing at all; an empty kept list is a real answer.
+    const { db } = await board();
+    expect(await closeMissingJobs(db, 7, [])).toBe(4);
+  });
+
+  it("leaves other companies' jobs alone", async () => {
+    const { db } = await board();
+    expect(await closeMissingJobs(db, 8, [])).toBe(0);
   });
 });

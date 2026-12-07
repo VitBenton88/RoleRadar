@@ -38,6 +38,20 @@ export type ListJobsOptions = {
 
 type Incoming = NormalizedJob & { locClass: LocClass; companyId?: number | null };
 
+function findByHash(db: Db, hash: string) {
+  return db
+    .select({
+      id: jobs.id,
+      sources: jobs.sources,
+      status: jobs.status,
+      companyId: jobs.companyId,
+      closedByUser: jobs.closedByUser,
+    })
+    .from(jobs)
+    .where(eq(jobs.dedupeHash, hash))
+    .then(([row]) => row);
+}
+
 /**
  * A closed job comes back only when its own company's board lists it again. Aggregator feeds repeat stale
  * postings, so they never reopen one, and a posting you marked closed stays closed (dedupe is company + title +
@@ -56,8 +70,10 @@ function reopens(
 }
 
 /**
- * Insert new jobs; for jobs already seen (same dedupe hash) only merge the source list.
- * firstSeenAt and status are never touched on update, so a re-seen job is not "new" again.
+ * Insert new jobs. For jobs already seen (same dedupe hash), merge the source list, link the company when its own
+ * board lists a job an aggregator found first, and reopen a worker-closed job its board lists again.
+ * firstSeenAt is never touched, and status only by a reopen, so a re-seen job is not "new" again.
+ * Safe when several sources upsert the same job at once.
  */
 export async function upsertJobs(
   db: Db,
@@ -68,40 +84,52 @@ export async function upsertJobs(
   let updated = 0;
   for (const j of incoming) {
     const hash = dedupeHash(j);
-    const [existing] = await db
-      .select({
-        id: jobs.id,
-        sources: jobs.sources,
-        status: jobs.status,
-        companyId: jobs.companyId,
-        closedByUser: jobs.closedByUser,
-      })
-      .from(jobs)
-      .where(eq(jobs.dedupeHash, hash));
-    if (existing) {
-      updated++;
-      const patch: Partial<Job> = {};
-      if (!existing.sources.includes(j.source)) patch.sources = [...existing.sources, j.source];
-      if (reopens(existing, j)) patch.status = "seen"; // reposted: back, but not new
-      if (Object.keys(patch).length) await db.update(jobs).set(patch).where(eq(jobs.id, existing.id));
-      continue;
+    let existing = await findByHash(db, hash);
+    if (!existing) {
+      const [row] = await db
+        .insert(jobs)
+        .values({
+          dedupeHash: hash,
+          companyId: j.companyId ?? null,
+          company: j.company.trim(),
+          title: j.title.trim(),
+          locationText: j.locationText.trim(),
+          locClass: j.locClass,
+          remote: j.remote,
+          description: j.description,
+          applyUrl: j.applyUrl,
+          ats: j.ats,
+          postedAt: j.postedAt,
+          firstSeenAt: now,
+          sources: [j.source],
+        })
+        .onConflictDoNothing({ target: jobs.dedupeHash })
+        .returning({ id: jobs.id });
+      if (row) {
+        inserted++;
+        continue;
+      }
+      // Another source running at the same time inserted it between our read and write: merge into theirs.
+      existing = await findByHash(db, hash);
+      if (!existing) continue;
     }
-    await db.insert(jobs).values({
-      dedupeHash: hash,
-      companyId: j.companyId ?? null,
-      company: j.company.trim(),
-      title: j.title.trim(),
-      locationText: j.locationText.trim(),
-      locClass: j.locClass,
-      remote: j.remote,
-      description: j.description,
-      applyUrl: j.applyUrl,
-      ats: j.ats,
-      postedAt: j.postedAt,
-      firstSeenAt: now,
-      sources: [j.source],
-    });
-    inserted++;
+    updated++;
+    const patch: Partial<Job> = {};
+    if (!existing.sources.includes(j.source)) patch.sources = [...existing.sources, j.source];
+    // An aggregator found it first; now its company's own board lists it, so it can retire and reopen with
+    // that board, and gets the board's direct link.
+    if (existing.companyId == null && j.companyId != null) {
+      patch.companyId = j.companyId;
+      patch.applyUrl = j.applyUrl;
+    }
+    if (Object.keys(patch).length) await db.update(jobs).set(patch).where(eq(jobs.id, existing.id));
+    if (reopens(existing, j)) {
+      // Reposted: back, but not new. Only if it's still worker-closed (you may have acted on it meanwhile).
+      await db
+        .update(jobs)
+        .set({ status: "seen" })
+        .where(and(eq(jobs.id, existing.id), eq(jobs.status, "closed"), eq(jobs.closedByUser, false)));
+    }
   }
   return { inserted, updated };
 }
