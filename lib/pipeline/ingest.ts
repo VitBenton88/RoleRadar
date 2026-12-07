@@ -1,14 +1,14 @@
 import type { Db } from "@/lib/db/client";
 import { errorMessage } from "@/lib/errors";
-import { discoverCompanies } from "@/lib/discovery";
 import { GOV_SOURCE } from "@/lib/gov";
-import { classifyJobLocation, type LocClass } from "@/lib/location";
+import { classifyJobLocation } from "@/lib/location";
 import { listCompanies, markCompanyChecked } from "@/lib/repo/companies";
 import { closeMissingJobs, upsertJobs } from "@/lib/repo/jobs";
 import { recordRun, type RunResult } from "@/lib/repo/runs";
 import { PartialFetchError, type BoardSource, type CompanySource, type FetchFn } from "@/lib/sources/types";
 import { isRelevantFederalTitle, isRelevantTitle } from "@/lib/titles";
-import { dedupeHash, fixMojibake, type NormalizedJob } from "./normalize";
+import { discoverCompanies } from "./discovery";
+import { dedupeHash, fixMojibake, type ClassifiedJob, type NormalizedJob } from "./normalize";
 
 export type IngestOptions = { fetchFn?: FetchFn; now?: number };
 
@@ -16,7 +16,7 @@ export type IngestOptions = { fetchFn?: FetchFn; now?: number };
 const COMPANY_FETCH_CONCURRENCY = 5;
 
 /** Only web links: a feed could hand us javascript: or data: URLs for the Apply button. */
-export function isWebUrl(u: string): boolean {
+function isWebUrl(u: string): boolean {
   try {
     const { protocol } = new URL(u);
     return protocol === "http:" || protocol === "https:";
@@ -36,7 +36,8 @@ function repairText(j: NormalizedJob): NormalizedJob {
   };
 }
 
-export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: LocClass })[] {
+/** Repair, then keep relevant titles with web links in a location we want, each with its location class. */
+export function filterJobs(jobs: NormalizedJob[]): ClassifiedJob[] {
   return jobs.map(repairText).flatMap((j) => {
     const relevant = j.source === GOV_SOURCE ? isRelevantFederalTitle(j.title) : isRelevantTitle(j.title);
     if (!relevant || !isWebUrl(j.applyUrl)) return [];
@@ -47,10 +48,10 @@ export function filterJobs(jobs: NormalizedJob[]): (NormalizedJob & { locClass: 
   });
 }
 
-
 /** Poll every active company on one ATS. A failing company is logged and skipped. */
 export async function ingestCompanySource(db: Db, src: CompanySource, opts: IngestOptions = {}): Promise<RunResult> {
-  const startedAt = opts.now ?? Date.now();
+  const clock = () => opts.now ?? Date.now();
+  const startedAt = clock();
   const queue = await listCompanies(db, { ats: src.name, status: "active" });
   const result: RunResult = {
     source: src.name,
@@ -76,7 +77,7 @@ export async function ingestCompanySource(db: Db, src: CompanySource, opts: Inge
         if (jobs.length > 0) result.closed += await closeMissingJobs(db, company.id, kept.map(dedupeHash));
         result.fetched += jobs.length;
         result.kept += kept.length;
-        await markCompanyChecked(db, company.id, opts.now ?? Date.now(), kept.length > 0);
+        await markCompanyChecked(db, company.id, clock(), kept.length > 0);
       } catch (err) {
         const msg = errorMessage(err);
         result.errors.push(msg.startsWith(`${company.slug}:`) ? msg : `${company.slug}: ${msg}`);
@@ -85,23 +86,28 @@ export async function ingestCompanySource(db: Db, src: CompanySource, opts: Inge
   };
   await Promise.all(Array.from({ length: COMPANY_FETCH_CONCURRENCY }, drainQueue));
 
-  await recordRun(db, result, startedAt, opts.now ?? Date.now());
+  await recordRun(db, result, startedAt, clock());
   return result;
+}
+
+/** A board's jobs. A source that failed partway still gives what it fetched, and its error goes in `errors`. */
+async function fetchBoard(src: BoardSource, fetchFn: FetchFn | undefined, errors: string[]): Promise<NormalizedJob[]> {
+  try {
+    return await src.fetchAll(fetchFn);
+  } catch (err) {
+    if (!(err instanceof PartialFetchError)) throw err;
+    errors.push(err.message);
+    return err.jobs;
+  }
 }
 
 /** Poll a cross-company board. A failure is logged in the run, never thrown. */
 export async function ingestBoardSource(db: Db, src: BoardSource, opts: IngestOptions = {}): Promise<RunResult> {
-  const startedAt = opts.now ?? Date.now();
+  const clock = () => opts.now ?? Date.now();
+  const startedAt = clock();
   const result: RunResult = { source: src.name, fetched: 0, kept: 0, inserted: 0, closed: 0, errors: [] };
   try {
-    let jobs: NormalizedJob[];
-    try {
-      jobs = await src.fetchAll(opts.fetchFn);
-    } catch (err) {
-      if (!(err instanceof PartialFetchError)) throw err;
-      result.errors.push(err.message);
-      jobs = err.jobs;
-    }
+    const jobs = await fetchBoard(src, opts.fetchFn, result.errors);
     const kept = filterJobs(jobs);
     result.inserted = (await upsertJobs(db, kept, opts.now)).inserted;
     result.fetched = jobs.length;
@@ -115,6 +121,6 @@ export async function ingestBoardSource(db: Db, src: BoardSource, opts: IngestOp
   }
   const notes = await src.notes?.().catch(() => []);
   if (notes?.length) result.notes = notes;
-  await recordRun(db, result, startedAt, opts.now ?? Date.now());
+  await recordRun(db, result, startedAt, clock());
   return result;
 }

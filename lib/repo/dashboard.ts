@@ -2,13 +2,14 @@ import { count, eq, gte } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { freshSince } from "@/lib/freshness";
 import { pageWindow } from "@/lib/paging";
-import { jobs, scores } from "@/lib/db/schema";
+import { jobs, scores, type Run } from "@/lib/db/schema";
 import { COMPANY_CHECK_MINUTES, nextTick } from "@/lib/schedule";
 import { NEW_LIST_STATUSES } from "@/lib/statuses";
 import { workerStatus } from "./events";
 import { awaitingScore, countJobs, listJobs, type JobRow } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
+import { isSourceName, type SourceName } from "@/lib/source-catalog";
 import { getSourceSettings, type SourceSetting } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
@@ -16,8 +17,28 @@ export const TOP_MATCH_MIN = 75;
 const TOP_MATCHES_LIMIT = 10;
 /** The New list shows this many jobs a page. */
 export const NEW_PAGE_SIZE = 10;
+/** The Queued list shows at most this many. */
+const QUEUED_LIMIT = 50;
 
 export type SourceHealth = { source: string; lastRunAt: number; ok: boolean; error: string | null };
+
+/**
+ * Each source's latest run, by name. A source while it's off, or a run from before it was turned back on, says
+ * nothing about it now, so it's left out. A run from a source without a switch always counts.
+ */
+function sourceHealth(
+  runs: Run[],
+  switches: Record<SourceName, SourceSetting>,
+): SourceHealth[] {
+  return runs
+    .filter((r) => {
+      if (!isSourceName(r.source)) return true;
+      const s = switches[r.source];
+      return s.enabled && r.startedAt >= (s.since ?? 0);
+    })
+    .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))
+    .sort((a, b) => a.source.localeCompare(b.source));
+}
 
 export type Dashboard = {
   /** One page of fresh jobs you haven't acted on yet, opened (read, "seen") or not (unread, "new"), best match first. */
@@ -51,7 +72,7 @@ export async function getDashboard(
     countJobs(db, { ...fresh, status: NEW_LIST_STATUSES }),
     countJobs(db, { ...fresh, status: "new" }),
     listJobs(db, { ...fresh, minScore: TOP_MATCH_MIN, status: NEW_LIST_STATUSES, limit: TOP_MATCHES_LIMIT }),
-    listJobs(db, { status: "queued", limit: 50 }),
+    listJobs(db, { status: "queued", limit: QUEUED_LIMIT }),
     getProfile(db),
     latestRuns(db),
     db
@@ -77,15 +98,7 @@ export async function getDashboard(
     topMatches,
     queued,
     counts: { unscored: unscored.n, scoredToday: scoredToday.n },
-    sourceHealth: runs
-      // A source while it's off, or a run from before it was turned back on, says nothing about it now; don't flag it.
-      // A run from a source without a switch always counts.
-      .filter((r) => {
-        const s = (sourceSettings as Record<string, SourceSetting | undefined>)[r.source];
-        return !s || (s.enabled && r.startedAt >= (s.since ?? 0));
-      })
-      .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))
-      .sort((a, b) => a.source.localeCompare(b.source)),
+    sourceHealth: sourceHealth(runs, sourceSettings),
     needsResume: !profile?.resumeText,
     worker: { ...worker, nextCompanyCheckAt: nextTick(now, COMPANY_CHECK_MINUTES) },
   };

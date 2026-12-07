@@ -63,6 +63,54 @@ function toJob(j: JsearchJob): NormalizedJob {
   };
 }
 
+/** Refuses (with a SourceError) when RapidAPI said too few requests are left, or our own monthly cap is reached; otherwise counts this request. */
+async function takeRequest(db: Db): Promise<void> {
+  const storedRemaining = await getSetting(db, REMAINING_KEY);
+  const remaining = Number(storedRemaining);
+  // No reset time stored reads as 0: keep trusting the count. After RapidAPI's reset the old count is stale.
+  const resetAt = Number(await getSetting(db, RESET_KEY));
+  const stillCounting = !resetAt || Date.now() < resetAt;
+  if (storedRemaining !== null && remaining < MIN_REMAINING && stillCounting) {
+    throw new SourceError("jsearch", null, `jsearch: only ${remaining} requests left on RapidAPI; pausing until it resets`);
+  }
+  if (!(await takeQuota(db, "jsearch", JSEARCH_MONTHLY_CAP))) {
+    throw new SourceError("jsearch", null, `jsearch: reached the monthly limit of ${JSEARCH_MONTHLY_CAP} requests; resumes next month`);
+  }
+}
+
+/** Store what RapidAPI's headers say is left this month, and when its count resets. */
+async function rememberRateLimit(db: Db, res: Response): Promise<void> {
+  const remaining = res.headers.get("x-ratelimit-requests-remaining");
+  if (remaining !== null) await setSetting(db, REMAINING_KEY, remaining);
+  const resetIn = Number(res.headers.get("x-ratelimit-requests-reset"));
+  if (resetIn > 0) await setSetting(db, RESET_KEY, String(Date.now() + resetIn * 1000));
+}
+
+/** One search request, paid for before it's sent. */
+async function search(db: Db, apiKey: string, q: JsearchQuery, fetchFn: FetchFn): Promise<NormalizedJob[]> {
+  await takeRequest(db);
+  const params = new URLSearchParams({ query: q.query, page: "1", num_pages: "1", country: "us", date_posted: q.datePosted ?? "3days" });
+  if (q.remote) params.set("work_from_home", "true");
+  let res: Response;
+  try {
+    res = await fetchFn(`https://${HOST}/search-v2?${params}`, {
+      headers: { "x-rapidapi-key": apiKey, "x-rapidapi-host": HOST },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new SourceError("jsearch", null, `jsearch: ${errorMessage(err)}`);
+  }
+  await rememberRateLimit(db, res);
+  if (!res.ok) throw new SourceError("jsearch", res.status, `jsearch "${q.query}": HTTP ${res.status}`);
+  let body: { data?: { jobs?: unknown } };
+  try {
+    body = await res.json();
+  } catch {
+    throw new SourceError("jsearch", res.status, `jsearch "${q.query}": invalid JSON in the response`);
+  }
+  return items<JsearchJob>(body.data?.jobs).map(toJob);
+}
+
 export function createJsearch(
   db: Db,
   { apiKey, queries = JSEARCH_QUERIES }: { apiKey: string | undefined; queries?: JsearchQuery[] },
@@ -72,53 +120,15 @@ export function createJsearch(
 
     async fetchAll(fetchFn: FetchFn = fetch) {
       if (!apiKey) throw new SourceError("jsearch", null, "jsearch: RAPIDAPI_KEY is not set in .env.local");
-      const key = apiKey; // a const, so it stays a string inside search() below
       const jobs: NormalizedJob[] = [];
       try {
-        for (const q of queries) jobs.push(...(await search(q)));
+        for (const q of queries) jobs.push(...(await search(db, apiKey, q, fetchFn)));
       } catch (err) {
         // Earlier searches were already paid for: keep their results.
         if (jobs.length) throw new PartialFetchError(errorMessage(err), jobs);
         throw err;
       }
       return jobs;
-
-      async function search(q: JsearchQuery): Promise<NormalizedJob[]> {
-        const storedRemaining = await getSetting(db, REMAINING_KEY);
-        const resetAt = Number(await getSetting(db, RESET_KEY));
-        const remaining = Number(storedRemaining);
-        const stillCounting = !resetAt || Date.now() < resetAt; // after RapidAPI's reset the old count is stale
-        if (storedRemaining !== null && remaining < MIN_REMAINING && stillCounting) {
-          throw new SourceError("jsearch", null, `jsearch: only ${remaining} requests left on RapidAPI; pausing until it resets`);
-        }
-        if (!(await takeQuota(db, "jsearch", JSEARCH_MONTHLY_CAP))) {
-          throw new SourceError("jsearch", null, `jsearch: reached the monthly limit of ${JSEARCH_MONTHLY_CAP} requests; resumes next month`);
-        }
-
-        const params = new URLSearchParams({ query: q.query, page: "1", num_pages: "1", country: "us", date_posted: q.datePosted ?? "3days" });
-        if (q.remote) params.set("work_from_home", "true");
-        let res: Response;
-        try {
-          res = await fetchFn(`https://${HOST}/search-v2?${params}`, {
-            headers: { "x-rapidapi-key": key, "x-rapidapi-host": HOST },
-            signal: AbortSignal.timeout(TIMEOUT_MS),
-          });
-        } catch (err) {
-          throw new SourceError("jsearch", null, `jsearch: ${errorMessage(err)}`);
-        }
-        const headerRemaining = res.headers.get("x-ratelimit-requests-remaining");
-        if (headerRemaining !== null) await setSetting(db, REMAINING_KEY, headerRemaining);
-        const resetIn = Number(res.headers.get("x-ratelimit-requests-reset"));
-        if (resetIn > 0) await setSetting(db, RESET_KEY, String(Date.now() + resetIn * 1000));
-        if (!res.ok) throw new SourceError("jsearch", res.status, `jsearch "${q.query}": HTTP ${res.status}`);
-        let body: { data?: { jobs?: unknown } };
-        try {
-          body = await res.json();
-        } catch {
-          throw new SourceError("jsearch", res.status, `jsearch "${q.query}": invalid JSON in the response`);
-        }
-        return items<JsearchJob>(body.data?.jobs).map(toJob);
-      }
     },
 
     async notes() {

@@ -57,8 +57,22 @@ function toJob(d: Descriptor, remote: boolean): NormalizedJob {
       .filter(Boolean)
       .join("\n\n"),
     applyUrl: str(d.PositionURI),
-    postedAt: toMs(str(d.PublicationStartDate)),
+    postedAt: toMs(d.PublicationStartDate),
   };
+}
+
+type FetchPage = (q: UsajobsQuery, page: number) => Promise<SearchResponse>;
+
+/** One search's jobs, page by page; jobs from pages already read are kept by the caller if a later page fails. */
+async function* searchJobs(q: UsajobsQuery, fetchPage: FetchPage): AsyncGenerator<NormalizedJob> {
+  let lastPage = 1; // known once page 1 says how many results there are
+  for (let page = 1; page <= lastPage; page++) {
+    const result = (await fetchPage(q, page))?.SearchResult;
+    if (page === 1) lastPage = Math.min(MAX_PAGES, Math.ceil(Number(result?.SearchResultCountAll) / PAGE_SIZE) || 1);
+    for (const item of items<{ MatchedObjectDescriptor?: unknown }>(result?.SearchResultItems)) {
+      yield toJob(obj(item.MatchedObjectDescriptor), q.remote);
+    }
+  }
 }
 
 export function createUsajobs({
@@ -79,29 +93,23 @@ export function createUsajobs({
         throw new SourceError("usajobs", null, "usajobs: USAJOBS_API_KEY / USAJOBS_EMAIL not set in .env.local");
       }
       const headers = { "authorization-key": apiKey, "user-agent": email };
-      const jobs: NormalizedJob[] = [];
-      const seen = new Set<string>();
-      const errors: unknown[] = [];
-      const fetchPage = (q: UsajobsQuery, page: number) => {
+      const fetchPage: FetchPage = (q, page) => {
         const params = new URLSearchParams(q.params);
         if (page > 1) params.set("Page", String(page));
         return getJson<SearchResponse>(`${ENDPOINT}?${params}`, "usajobs", fetchFn, headers);
       };
+      const jobs: NormalizedJob[] = [];
+      const seen = new Set<string>();
+      const errors: unknown[] = [];
       // Each search on its own: one failing (e.g. the remote search) mustn't cost the other's jobs.
       for (const q of queries) {
         try {
-          let lastPage = 1; // known once page 1 says how many results there are
-          for (let page = 1; page <= lastPage; page++) {
-            const result = (await fetchPage(q, page))?.SearchResult;
-            if (page === 1) lastPage = Math.min(MAX_PAGES, Math.ceil(Number(result?.SearchResultCountAll) / PAGE_SIZE) || 1);
-            for (const item of items<{ MatchedObjectDescriptor?: Descriptor | null }>(result?.SearchResultItems)) {
-              const job = toJob(item.MatchedObjectDescriptor ?? {}, q.remote);
-              // No link: nothing to apply to or dedupe by. Both searches can return the same posting;
-              // the remote search runs first, so its flag wins.
-              if (!job.applyUrl || seen.has(job.applyUrl)) continue;
-              seen.add(job.applyUrl);
-              jobs.push(job);
-            }
+          for await (const job of searchJobs(q, fetchPage)) {
+            // No link: nothing to apply to or dedupe by. Both searches can return the same posting;
+            // the remote search runs first, so its flag wins.
+            if (!job.applyUrl || seen.has(job.applyUrl)) continue;
+            seen.add(job.applyUrl);
+            jobs.push(job);
           }
         } catch (err) {
           errors.push(err);

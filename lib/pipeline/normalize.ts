@@ -15,6 +15,9 @@ export type NormalizedJob = {
   altApplyUrls?: string[];
 };
 
+/** A job that passed the title and location filters, with its location class. */
+export type ClassifiedJob = NormalizedJob & { locClass: LocClass };
+
 const clean = (s: string) =>
   s
     .toLowerCase()

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { runs, type JobStatus } from "@/lib/db/schema";
+import { runs } from "@/lib/db/schema";
+import type { JobStatus } from "@/lib/statuses";
 import { filterJobs, ingestBoardSource, ingestCompanySource } from "@/lib/pipeline/ingest";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { listCompanies, seedCompanies, setCompanyStatus } from "@/lib/repo/companies";

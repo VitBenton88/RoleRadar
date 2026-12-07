@@ -1,7 +1,5 @@
 import type { LocClass } from "@/lib/db/schema";
 
-export type { LocClass };
-
 /** Cities in Miami-Dade, Broward and Palm Beach counties. */
 const SOUTH_FLORIDA_CITIES = [
   "miami", "miami beach", "doral", "hialeah", "coral gables", "homestead", "aventura", "kendall",
@@ -95,25 +93,25 @@ function classifyPart(part: string, remoteFlag: boolean, anyRemote: boolean): Lo
  * if any listed location is eligible. "unknown" means the LLM should decide.
  */
 export function classifyLocation(text: string, remoteFlag = false): LocClass {
-  let parts = text
+  const parts = text
     .split(/;|\||•|\n|\s+or\s+|\s+\/\s+/i)
     .map((p) => p.trim())
     .filter(Boolean);
   if (parts.length === 0) return "unknown";
 
-  const anyRemote = remoteFlag || parts.some((p) => REMOTE_RE.test(p.toLowerCase()));
+  const isRemote = (p: string) => REMOTE_RE.test(p.toLowerCase());
+  const anyRemote = remoteFlag || parts.some(isRemote);
 
   // "HYBRID" or "REMOTE" next to real places modifies those places instead of standing alone.
   // Country tags like "United States" are kept: in "Remote - Canada; United States" they are the eligible part.
-  const modifiers = parts.filter(isModeOnly);
-  const places = parts.filter((p) => !modifiers.includes(p));
-  if (places.length > 0 && modifiers.length > 0) {
-    remoteFlag ||= modifiers.some((p) => REMOTE_RE.test(p.toLowerCase()));
-    parts = places;
-  }
+  const modes = parts.filter(isModeOnly);
+  const places = parts.filter((p) => !modes.includes(p));
+  const modesApplyToPlaces = places.length > 0 && modes.length > 0;
+  const toClassify = modesApplyToPlaces ? places : parts;
+  const remote = remoteFlag || (modesApplyToPlaces && modes.some(isRemote));
 
-  return parts
-    .map((p) => classifyPart(p, remoteFlag, anyRemote))
+  return toClassify
+    .map((p) => classifyPart(p, remote, anyRemote))
     .reduce((best, c) => (RANK[c] > RANK[best] ? c : best), "reject" as LocClass);
 }
 
@@ -124,12 +122,12 @@ export function classifyLocation(text: string, remoteFlag = false): LocClass {
  * place-less job stays "unknown" for the LLM to decide.
  */
 export function classifyJobLocation(locationText: string, remote: boolean, title: string): LocClass {
-  const c = classifyLocation(locationText, remote);
-  if (c !== "remote_us" && c !== "unknown") return c;
+  const byLocationText = classifyLocation(locationText, remote);
+  if (byLocationText !== "remote_us" && byLocationText !== "unknown") return byLocationText;
   const placeless = !locationText.trim() || isModeOnly(locationText);
-  if (!placeless) return c;
+  if (!placeless) return byLocationText;
   const t = title.toLowerCase();
   const remoteJob = remote || REMOTE_RE.test(locationText.toLowerCase());
   if (remoteJob && TITLE_US_RE.test(t)) return "remote_us"; // "Senior Frontend Engineer (US Remote)"
-  return NON_US_RE.test(t) && !US_RE.test(t) ? "reject" : c;
+  return NON_US_RE.test(t) && !US_RE.test(t) ? "reject" : byLocationText;
 }

@@ -1,7 +1,7 @@
 import { count, desc, inArray, lt } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { events, type ActivityEvent, type EventKind, type EventLevel } from "@/lib/db/schema";
-import { DAY_MS } from "@/lib/freshness";
+import { DAY_MS } from "@/lib/time";
 import { getSetting, setSetting } from "./settings";
 
 export const EVENT_RETENTION_DAYS = 30;

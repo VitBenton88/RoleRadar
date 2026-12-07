@@ -2,6 +2,7 @@ import type { Db } from "@/lib/db/client";
 import type { ScoreResult } from "@/lib/pipeline/score";
 import { logEvent, type NewEvent } from "@/lib/repo/events";
 import type { RunResult } from "@/lib/repo/runs";
+import { HOUR_MS } from "@/lib/time";
 
 const n = (x: number) => x.toLocaleString("en-US");
 const MAX_NAMED_FAILURES = 5;
@@ -64,7 +65,7 @@ export function describeScore(s: Pick<ScoreResult, "scored" | "failed" | "skippe
   return score("info", `Scored ${jobsWord(s.scored)}`);
 }
 
-const REPEAT_WINDOW_MS = 60 * 60_000;
+const REPEAT_WINDOW_MS = HOUR_MS;
 
 /**
  * Writes events to the activity log, dropping a warning/error identical to one logged in the

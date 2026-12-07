@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { schedule } from "node-cron";
 import { createActivityLog, describeRun, describeScore } from "@/lib/activity";
 import { errorMessage } from "@/lib/errors";
 import { backupDb } from "@/lib/db/backup";
 import { checkIntegrity, getDb, maintainDb, migrate } from "@/lib/db/client";
+import { loadEnvFiles } from "@/lib/load-env";
 import { backupDir, resumeFile } from "@/lib/paths";
 import type { RunResult } from "@/lib/repo/runs";
 import { createRunner } from "@/lib/pipeline/runner";
@@ -23,15 +24,16 @@ import { remoteok } from "@/lib/sources/remoteok";
 import { remotive } from "@/lib/sources/remotive";
 import { workable } from "@/lib/sources/workable";
 
-/** Sources that spend a paid/limited quota: skipped in the startup sweep unless they're overdue. */
-const QUOTA_SOURCES = new Map([["jsearch", 20]]); // name → hours between runs
+/**
+ * Sources that spend a paid or limited quota, with how many hours must pass before the startup sweep runs them.
+ * They're scheduled daily (SOURCE_SCHEDULES); a bit under a day lets a late start still catch up.
+ */
+const QUOTA_SOURCE_MIN_HOURS = new Map([["jsearch", 20]]);
 const HEARTBEAT_MS = 60_000;
 
 const log = (...args: unknown[]) => console.log(new Date().toISOString().slice(11, 19), "[worker]", ...args);
 
-for (const file of [".env.local", ".env"]) {
-  if (existsSync(file)) process.loadEnvFile(file);
-}
+loadEnvFiles();
 
 const db = getDb();
 const activity = createActivityLog(db);
@@ -53,6 +55,55 @@ async function afterRun(result: RunResult): Promise<void> {
     log(entry.message);
     await record(entry);
   }
+}
+
+/** Nightly: drop old activity and runs, fold the write-ahead log back in, and check the database's integrity. */
+async function nightlyUpkeep(): Promise<void> {
+  const removed = await pruneEvents(db).catch(() => 0);
+  if (removed) log(`pruned ${removed} activity entries older than ${EVENT_RETENTION_DAYS} days`);
+  const oldRuns = await pruneRuns(db).catch(() => 0);
+  if (oldRuns) log(`pruned ${oldRuns} source runs older than ${RUN_RETENTION_DAYS} days`);
+  const maintained = await maintainDb(db).catch((err) => log("database maintenance failed:", err));
+  if (maintained?.checkpointBusy) {
+    log("write-ahead log checkpoint was blocked by a reader; it'll be retried tomorrow");
+    await record({ kind: "worker", level: "warn", message: "Database upkeep couldn't fold the write-ahead log back in (a reader was busy). It retries nightly." });
+  }
+  const integrity = await checkIntegrity(db).catch((err) => `check failed to run: ${errorMessage(err)}`);
+  if (integrity !== "ok") {
+    log("database integrity check:", integrity);
+    await record({
+      kind: "worker",
+      level: "error",
+      message: `Database integrity check found problems: ${integrity.slice(0, 300)}. Consider restoring from a backup.`,
+    });
+  }
+}
+
+/** A snapshot of the database (and resume) in Documents. */
+async function dailyBackup(): Promise<void> {
+  try {
+    const file = await backupDb(db, { dir: backupDir(), resumeFile: resumeFile() });
+    if (file) log(`backed up the database to ${file}`);
+  } catch (err) {
+    log("backup failed:", errorMessage(err));
+    await record({ kind: "worker", level: "error", message: `Database backup failed: ${errorMessage(err)}` });
+  }
+}
+
+/** The sources to run on start: all of them, except quota-limited ones that ran recently (e.g. at 8am, before a restart). */
+async function sourcesToRunOnStart(names: string[]): Promise<string[]> {
+  const lastRun = new Map((await latestRuns(db)).map((r) => [r.source, r.startedAt]));
+  const now = Date.now();
+  return names.filter((n) => {
+    const hours = QUOTA_SOURCE_MIN_HOURS.get(n);
+    return hours === undefined || isDue(lastRun.get(n) ?? null, now, hours);
+  });
+}
+
+/** `--once <source|all>`: the source to run once before exiting, or null for the long-running worker. */
+function parseOnceArg(argv: string[]): string | null {
+  const i = argv.indexOf("--once");
+  return i === -1 ? null : (argv[i + 1] ?? "all");
 }
 
 async function main() {
@@ -87,9 +138,8 @@ async function main() {
     }
   };
 
-  const onceIdx = process.argv.indexOf("--once");
-  if (onceIdx !== -1) {
-    const target = process.argv[onceIdx + 1] ?? "all";
+  const target = parseOnceArg(process.argv);
+  if (target !== null) {
     await runMany(target === "all" ? runner.names : [target], target !== "all");
     return;
   }
@@ -110,55 +160,17 @@ async function main() {
   process.on("SIGINT", () => void stop("Ctrl+C"));
   process.on("SIGTERM", () => void stop("SIGTERM"));
 
-  const prune = async () => {
-    const removed = await pruneEvents(db).catch(() => 0);
-    if (removed) log(`pruned ${removed} activity entries older than ${EVENT_RETENTION_DAYS} days`);
-    const oldRuns = await pruneRuns(db).catch(() => 0);
-    if (oldRuns) log(`pruned ${oldRuns} source runs older than ${RUN_RETENTION_DAYS} days`);
-    const maintained = await maintainDb(db).catch((err) => log("database maintenance failed:", err));
-    if (maintained?.checkpointBusy) {
-      log("write-ahead log checkpoint was blocked by a reader; it'll be retried tomorrow");
-      await record({ kind: "worker", level: "warn", message: "Database upkeep couldn't fold the write-ahead log back in (a reader was busy). It retries nightly." });
-    }
-    const integrity = await checkIntegrity(db).catch((err) => `check failed to run: ${errorMessage(err)}`);
-    if (integrity !== "ok") {
-      log("database integrity check:", integrity);
-      await record({
-        kind: "worker",
-        level: "error",
-        message: `Database integrity check found problems: ${integrity.slice(0, 300)}. Consider restoring from a backup.`,
-      });
-    }
-  };
-  await prune();
-  schedule("0 3 * * *", () => void prune());
-
-  // Daily snapshot to Documents. Also on start, so a Mac that slept through 3:30am still gets one.
-  const backup = async () => {
-    try {
-      const file = await backupDb(db, { dir: backupDir(), resumeFile: resumeFile() });
-      if (file) log(`backed up the database to ${file}`);
-    } catch (err) {
-      log("backup failed:", errorMessage(err));
-      await record({ kind: "worker", level: "error", message: `Database backup failed: ${errorMessage(err)}` });
-    }
-  };
-  await backup();
-  schedule("30 3 * * *", () => void backup());
+  await nightlyUpkeep();
+  schedule("0 3 * * *", () => void nightlyUpkeep());
+  // Also on start, so a Mac that slept through 3:30am still gets one.
+  await dailyBackup();
+  schedule("30 3 * * *", () => void dailyBackup());
 
   for (const { cron, sources } of SOURCE_SCHEDULES) schedule(cron, () => void runMany(sources));
   const switches: Record<string, SourceSetting | undefined> = await getSourceSettings(db);
   const label = (n: string) => (switches[n]?.enabled === false ? `${n} (off)` : n);
   log("scheduled (as of start):", SOURCE_SCHEDULES.map((s) => `${s.sources.map(label).join(",")} @ ${s.cron}`).join(" | "));
-  // Initial sweep on start. Quota-limited sources only run if overdue (e.g. the Mac slept through 8am).
-  const lastRun = new Map((await latestRuns(db)).map((r) => [r.source, r.startedAt]));
-  const now = Date.now();
-  await runMany(
-    runner.names.filter((n) => {
-      const hours = QUOTA_SOURCES.get(n);
-      return hours === undefined || isDue(lastRun.get(n) ?? null, now, hours);
-    }),
-  );
+  await runMany(await sourcesToRunOnStart(runner.names));
 }
 
 main().catch((err) => {

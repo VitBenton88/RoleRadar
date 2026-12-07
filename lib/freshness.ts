@@ -1,9 +1,9 @@
 import { sql } from "drizzle-orm";
 import { jobs } from "@/lib/db/schema";
+import { DAY_MS } from "@/lib/time";
 
 /** Postings older than this are left out of Top matches and never scored. */
 export const FRESH_DAYS = 14;
-export const DAY_MS = 86_400_000;
 
 export const freshSince = (now: number) => now - FRESH_DAYS * DAY_MS;
 

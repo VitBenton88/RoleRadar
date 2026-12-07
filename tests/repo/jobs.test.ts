@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { companies, jobs, scores, type JobStatus } from "@/lib/db/schema";
+import { companies, jobs, scores } from "@/lib/db/schema";
+import type { JobStatus } from "@/lib/statuses";
 import type { NormalizedJob } from "@/lib/pipeline/normalize";
 import { closeJob, closeMissingJobs, countJobs, getJob, listJobs, markSeen, parseJobId, restoreJobStatus, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { testDb } from "../helpers/db";

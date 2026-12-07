@@ -1,4 +1,5 @@
 import { GOV_SOURCE } from "@/lib/gov";
+import { HOUR_MS } from "@/lib/time";
 
 /** Company boards are checked on this interval (minutes). */
 export const COMPANY_CHECK_MINUTES = 20;
@@ -14,7 +15,7 @@ export function nextTick(now: number, everyMinutes: number): number {
 
 /** True if something last run at `lastRunAt` (null = never) should run again after `hours`. */
 export function isDue(lastRunAt: number | null, now: number, hours: number): boolean {
-  return lastRunAt === null || now - lastRunAt >= hours * 3_600_000;
+  return lastRunAt === null || now - lastRunAt >= hours * HOUR_MS;
 }
 
 const DAILY_MINUTES = 24 * 60;

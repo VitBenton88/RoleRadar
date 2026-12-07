@@ -1,9 +1,11 @@
 import type { LocClass } from "@/lib/db/schema";
 import { ACTIVE_STATUSES, type JobStatus } from "@/lib/statuses";
+import { DAY_MS } from "@/lib/time";
 
 /** Scores from here up mean "apply today" (the scoring prompt says the same). */
 export const APPLY_TODAY_SCORE = 85;
-export const FRESH_MATCH_MS = 24 * 60 * 60_000;
+/** A "fresh match" was posted within this long. Separate from FRESH_DAYS, the 14 days a job stays in the lists at all. */
+export const FRESH_MATCH_MS = DAY_MS;
 
 const ACTIVE: ReadonlySet<JobStatus> = new Set(ACTIVE_STATUSES);
 

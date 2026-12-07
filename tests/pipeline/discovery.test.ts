@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { discoverCompanies, parseAtsUrl } from "@/lib/discovery";
+import { discoverCompanies, parseAtsUrl } from "@/lib/pipeline/discovery";
 import { listCompanies, seedCompanies } from "@/lib/repo/companies";
-import { testDb } from "./helpers/db";
+import { testDb } from "../helpers/db";
 
 describe("parseAtsUrl", () => {
   it.each([

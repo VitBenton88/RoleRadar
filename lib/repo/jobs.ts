@@ -1,9 +1,9 @@
 import { and, asc, count, desc, eq, getTableColumns, gte, inArray, isNull, lt, ne, notInArray, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
-import { jobs, scores, type Job, type JobStatus, type LocClass } from "@/lib/db/schema";
+import { jobs, scores, type Job, type LocClass } from "@/lib/db/schema";
 import { freshSince, postedOrSeen } from "@/lib/freshness";
-import { HIDDEN_STATUSES, NEW_LIST_STATUSES, type PatchableStatus, type RestorableStatus } from "@/lib/statuses";
-import { dedupeHash, type NormalizedJob } from "@/lib/pipeline/normalize";
+import { HIDDEN_STATUSES, NEW_LIST_STATUSES, type JobStatus, type PatchableStatus, type RestorableStatus } from "@/lib/statuses";
+import { dedupeHash, type ClassifiedJob } from "@/lib/pipeline/normalize";
 
 export type JobWithScore = Job & {
   score: number | null;
@@ -36,7 +36,7 @@ export type ListJobsOptions = {
   order?: "bestMatch" | "recentlyApplied";
 };
 
-type Incoming = NormalizedJob & { locClass: LocClass; companyId?: number | null };
+type Incoming = ClassifiedJob & { companyId?: number | null };
 
 function findByHash(db: Db, hash: string) {
   return db

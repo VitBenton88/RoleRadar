@@ -1,7 +1,7 @@
 import { and, eq, lt, max } from "drizzle-orm";
 import type { Db } from "@/lib/db/client";
 import { runs, type Run } from "@/lib/db/schema";
-import { DAY_MS } from "@/lib/freshness";
+import { DAY_MS } from "@/lib/time";
 
 export type RunResult = {
   source: string;

@@ -5,7 +5,6 @@ import type { JobStatus } from "../statuses";
 export type AtsName = "greenhouse" | "lever" | "ashby" | "workable";
 export type JobAts = AtsName | "other";
 export type LocClass = "remote_us" | "south_florida" | "reject" | "unknown";
-export type { JobStatus };
 
 export const companies = sqliteTable(
   "companies",
