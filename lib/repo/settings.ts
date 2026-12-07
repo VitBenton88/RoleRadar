@@ -50,13 +50,14 @@ export async function isSourceEnabled(db: Db, name: string): Promise<boolean> {
 export async function getSourceSettings(db: Db): Promise<Record<SourceName, SourceSetting>> {
   const keys = Object.values(SOURCE_KEYS).flatMap((k) => [k.key, k.sinceKey]);
   const rows = await db.select().from(settings).where(inArray(settings.key, keys));
-  const value = new Map(rows.map((r) => [r.key, r.value]));
+  const stored = new Map(rows.map((r) => [r.key, r.value]));
   return Object.fromEntries(
     SOURCE_NAMES.map((name) => {
       const { key, sinceKey } = SOURCE_KEYS[name];
-      const stored = value.get(key);
-      const since = Number(value.get(sinceKey) ?? NaN);
-      return [name, { enabled: stored === undefined ? DEFAULT_ON[name] : stored === "1", since: Number.isFinite(since) ? since : null }];
+      const saved = stored.get(key);
+      const enabled = saved === undefined ? DEFAULT_ON[name] : saved === "1";
+      const since = Number(stored.get(sinceKey) ?? NaN);
+      return [name, { enabled, since: Number.isFinite(since) ? since : null }];
     }),
   ) as Record<SourceName, SourceSetting>;
 }

@@ -57,10 +57,13 @@ function decodeEntities(s: string): string {
   });
 }
 
+/** Enough for double-escaped text, with one pass to spare. */
+const MAX_UNESCAPE_PASSES = 3;
+
 /** Undo entity-escaping until the markup shows (Greenhouse returns `&lt;p&gt;`, sometimes double-escaped). */
 function unescapeMarkup(html: string): string {
   let s = html;
-  for (let i = 0; i < 3 && /&[#a-z0-9]+;/i.test(s); i++) {
+  for (let i = 0; i < MAX_UNESCAPE_PASSES && /&[#a-z0-9]+;/i.test(s); i++) {
     const next = decodeEntities(s);
     if (next === s) break;
     s = next;

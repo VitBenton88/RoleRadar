@@ -121,7 +121,7 @@ const RECENTLY_APPLIED_FIRST = [sql`${jobs.appliedAt} IS NULL`, desc(jobs.applie
 /** The WHERE conditions behind listJobs and countJobs (both join scores, for minScore). */
 function jobFilters(opts: ListJobsOptions): SQL | undefined {
   const where: SQL[] = [];
-  if (opts.status) where.push(inArray(jobs.status, ([] as JobStatus[]).concat(opts.status)));
+  if (opts.status) where.push(inArray(jobs.status, Array.isArray(opts.status) ? opts.status : [opts.status]));
   if (opts.minScore !== undefined) where.push(gte(scores.score, opts.minScore));
   if (opts.postedSince !== undefined) where.push(gte(postedOrSeen, opts.postedSince));
   // Rejected jobs (e.g. the LLM ruled an "unknown" location ineligible) are hidden unless asked for.
@@ -200,7 +200,6 @@ export async function restoreJobStatus(
   return row ? "conflict" : "missing";
 }
 
-
 /** You marked the posting closed (it's dead even if a feed still lists it). Applied jobs can't be closed. */
 export async function closeJob(db: Db, id: number): Promise<"closed" | "applied" | "missing"> {
   const res = await db
@@ -229,5 +228,3 @@ export async function closeMissingJobs(db: Db, companyId: number, onBoard: strin
     );
   return res.rowsAffected;
 }
-
-

@@ -69,7 +69,7 @@ export function createJsearch(
 
     async fetchAll(fetchFn: FetchFn = fetch) {
       if (!apiKey) throw new SourceError("jsearch", null, "jsearch: RAPIDAPI_KEY is not set in .env.local");
-      const key = apiKey;
+      const key = apiKey; // a const, so it stays a string inside search() below
       const jobs: NormalizedJob[] = [];
       try {
         for (const q of queries) jobs.push(...(await search(q)));
@@ -81,11 +81,11 @@ export function createJsearch(
       return jobs;
 
       async function search(q: JsearchQuery): Promise<NormalizedJob[]> {
-        const left = await getSetting(db, REMAINING_KEY);
+        const storedRemaining = await getSetting(db, REMAINING_KEY);
         const resetAt = Number(await getSetting(db, RESET_KEY));
-        const remaining = Number(left);
+        const remaining = Number(storedRemaining);
         const stillCounting = !resetAt || Date.now() < resetAt; // after RapidAPI's reset the old count is stale
-        if (left !== null && remaining < MIN_REMAINING && stillCounting) {
+        if (storedRemaining !== null && remaining < MIN_REMAINING && stillCounting) {
           throw new SourceError("jsearch", null, `jsearch: only ${remaining} requests left on RapidAPI; pausing until it resets`);
         }
         if (!(await takeQuota(db, "jsearch", JSEARCH_MONTHLY_CAP))) {
@@ -103,8 +103,8 @@ export function createJsearch(
         } catch (err) {
           throw new SourceError("jsearch", null, `jsearch: ${errorMessage(err)}`);
         }
-        const nowLeft = res.headers.get("x-ratelimit-requests-remaining");
-        if (nowLeft !== null) await setSetting(db, REMAINING_KEY, nowLeft);
+        const headerRemaining = res.headers.get("x-ratelimit-requests-remaining");
+        if (headerRemaining !== null) await setSetting(db, REMAINING_KEY, headerRemaining);
         const resetIn = Number(res.headers.get("x-ratelimit-requests-reset"));
         if (resetIn > 0) await setSetting(db, RESET_KEY, String(Date.now() + resetIn * 1000));
         if (!res.ok) throw new SourceError("jsearch", res.status, `jsearch "${q.query}": HTTP ${res.status}`);

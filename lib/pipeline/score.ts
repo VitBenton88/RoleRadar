@@ -33,11 +33,13 @@ export type ScoreOptions = { limit?: number; now?: number; onError?: (jobId: num
 
 /** A job whose reply is unusable this many times (blocked, bad JSON) is left unscored for good. */
 export const MAX_SCORE_FAILURES = 3;
+/** How many jobs one scoring pass takes on, unless told otherwise. */
+const BATCH_SIZE = 25;
 
 // Overlapping cron ticks each call scorePending; only one pass may run at a time.
 let running = false;
 
-const reply = z.object({
+const fitReplySchema = z.object({
   score: z.number().transform((n) => Math.min(100, Math.max(0, Math.round(n)))),
   reasons: z.array(z.string()).transform((r) => r.slice(0, 3)),
   redFlags: z.array(z.string()),
@@ -86,14 +88,14 @@ async function scoreBatch(
       ),
     )
     .orderBy(desc(postedOrSeen), desc(jobs.id))
-    .limit(opts.limit ?? 25);
+    .limit(opts.limit ?? BATCH_SIZE);
 
   const result: ScoreResult = { scored: 0, skipped: null, failed: 0 };
   for (const { job } of pending) {
     const askLocation = job.locClass === "unknown";
     try {
       const prompt = buildScorePrompt(profile.resumeText, profile, job, askLocation);
-      const fit = reply.parse(await llm.json(prompt, fitScoreSchema(askLocation)));
+      const fit = fitReplySchema.parse(await llm.json(prompt, fitScoreSchema(askLocation)));
       if (askLocation && fit.locClass) {
         await db.update(jobs).set({ locClass: fit.locClass }).where(eq(jobs.id, job.id));
         if (fit.locClass === "reject") continue;

@@ -17,7 +17,7 @@ export async function dataVersion(db: Db): Promise<number> {
 }
 
 export async function liveSnapshot(db: Db, now: number = Date.now()): Promise<LiveSnapshot> {
-  const [[j], [s], [ev], [run], newRows] = await Promise.all([
+  const [[jobStats], [scoreStats], [lastEvent], [lastRun], newRows] = await Promise.all([
     db
       .select({
         n: count(),
@@ -37,8 +37,8 @@ export async function liveSnapshot(db: Db, now: number = Date.now()): Promise<Li
   ]);
 
   return {
-    jobs: [j.n, j.maxId, j.closed, s.n, s.last].join(":"),
-    status: [ev.last, run.last].join(":"),
+    jobs: [jobStats.n, jobStats.maxId, jobStats.closed, scoreStats.n, scoreStats.last].join(":"),
+    status: [lastEvent.last, lastRun.last].join(":"),
     newIds: newRows.map((r) => r.id),
   };
 }

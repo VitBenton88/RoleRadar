@@ -8,9 +8,11 @@ import { workerStatus } from "./events";
 import { countJobs, listJobs, type JobRow } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
-import { getSourceSettings } from "./settings";
+import { getSourceSettings, type SourceSetting } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
+/** The dashboard's Top matches list shows at most this many. */
+const TOP_MATCHES_LIMIT = 10;
 /** The New list shows this many jobs a page. */
 export const NEW_PAGE_SIZE = 10;
 
@@ -48,12 +50,7 @@ export async function getDashboard(
   const [newTotal, unreadCount, topMatches, queued, profile, runs, [unscored], [scoredToday], worker, sourceSettings] = await Promise.all([
     countJobs(db, { ...fresh, status: ["new", "seen"] }),
     countJobs(db, { ...fresh, status: "new" }),
-    listJobs(db, {
-      minScore: TOP_MATCH_MIN,
-      status: ["new", "seen"],
-      postedSince: freshSince(now),
-      limit: 10,
-    }),
+    listJobs(db, { ...fresh, minScore: TOP_MATCH_MIN, status: ["new", "seen"], limit: TOP_MATCHES_LIMIT }),
     listJobs(db, { status: "queued", limit: 50 }),
     getProfile(db),
     latestRuns(db),
@@ -61,7 +58,7 @@ export async function getDashboard(
       .select({ n: count() })
       .from(jobs)
       .leftJoin(scores, eq(scores.jobId, jobs.id))
-      .where(and(visible, isNull(scores.jobId), gte(postedOrSeen, freshSince(now)))),
+      .where(and(visible, isNull(scores.jobId), gte(postedOrSeen, fresh.postedSince))),
     db.select({ n: count() }).from(scores).where(gte(scores.createdAt, startOfToday)),
     workerStatus(db, now),
     getSourceSettings(db),
@@ -84,7 +81,7 @@ export async function getDashboard(
       // A source while it's off, or a run from before it was turned back on, says nothing about it now; don't flag it.
       // A run from a source without a switch always counts.
       .filter((r) => {
-        const s = (sourceSettings as Record<string, { enabled: boolean; since: number | null } | undefined>)[r.source];
+        const s = (sourceSettings as Record<string, SourceSetting | undefined>)[r.source];
         return !s || (s.enabled && r.startedAt >= (s.since ?? 0));
       })
       .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))

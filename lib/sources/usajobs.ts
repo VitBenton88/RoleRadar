@@ -88,9 +88,10 @@ export function createUsajobs({
       // Each search on its own: one failing (e.g. the remote search) mustn't cost the other's jobs.
       for (const q of queries) {
         try {
-          for (let page = 1, pages = 1; page <= pages; page++) {
+          let lastPage = 1; // known once page 1 says how many results there are
+          for (let page = 1; page <= lastPage; page++) {
             const result = (await fetchPage(q, page))?.SearchResult;
-            if (page === 1) pages = Math.min(MAX_PAGES, Math.ceil(Number(result?.SearchResultCountAll) / PAGE_SIZE) || 1);
+            if (page === 1) lastPage = Math.min(MAX_PAGES, Math.ceil(Number(result?.SearchResultCountAll) / PAGE_SIZE) || 1);
             for (const item of items<{ MatchedObjectDescriptor?: Descriptor | null }>(result?.SearchResultItems)) {
               const job = toJob(item.MatchedObjectDescriptor ?? {}, q.remote);
               // No link: nothing to apply to or dedupe by. Both searches can return the same posting;

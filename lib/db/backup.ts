@@ -48,7 +48,9 @@ export async function backupDb(db: Db, { dir, resumeFile, now = Date.now(), keep
 
   const names = await readdir(dir);
   for (const re of [SNAPSHOT_RE, RESUME_RE]) {
-    for (const old of names.filter((f) => re.test(f)).sort().slice(0, -keep)) await rm(path.join(dir, old));
+    // Names sort by date, so all but the newest `keep` are stale.
+    const stale = names.filter((f) => re.test(f)).sort().slice(0, -keep);
+    for (const old of stale) await rm(path.join(dir, old));
   }
   return file;
 }

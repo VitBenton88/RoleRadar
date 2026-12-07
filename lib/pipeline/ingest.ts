@@ -10,8 +10,10 @@ import { PartialFetchError, type BoardSource, type CompanySource, type FetchFn }
 import { isRelevantFederalTitle, isRelevantTitle } from "@/lib/titles";
 import { dedupeHash, fixMojibake, type NormalizedJob } from "./normalize";
 
+export type IngestOptions = { fetchFn?: FetchFn; now?: number };
 
-export type IngestOptions = { concurrency?: number; fetchFn?: FetchFn; now?: number };
+/** How many company boards are fetched at once. */
+const COMPANY_FETCH_CONCURRENCY = 5;
 
 /** Only web links: a feed could hand us javascript: or data: URLs for the Apply button. */
 export function isWebUrl(u: string): boolean {
@@ -60,26 +62,28 @@ export async function ingestCompanySource(db: Db, src: CompanySource, opts: Inge
     errors: [],
   };
 
-  const worker = async () => {
-    for (let c = queue.shift(); c; c = queue.shift()) {
+  const drainQueue = async () => {
+    for (;;) {
+      const company = queue.shift();
+      if (!company) return;
       try {
-        const jobs = await src.fetchCompany(c.slug, c.name, opts.fetchFn);
-        const kept = filterJobs(jobs).map((j) => ({ ...j, companyId: c!.id }));
+        const jobs = await src.fetchCompany(company.slug, company.name, opts.fetchFn);
+        const kept = filterJobs(jobs).map((j) => ({ ...j, companyId: company.id }));
         const { inserted } = await upsertJobs(db, kept, opts.now);
         result.inserted += inserted;
         // A board lists every open role, so anything we had that's gone has closed.
         // An empty board is more likely a glitch than every role closing at once: skip it.
-        if (jobs.length > 0) result.closed += await closeMissingJobs(db, c.id, kept.map(dedupeHash));
+        if (jobs.length > 0) result.closed += await closeMissingJobs(db, company.id, kept.map(dedupeHash));
         result.fetched += jobs.length;
         result.kept += kept.length;
-        await markCompanyChecked(db, c.id, opts.now ?? Date.now(), kept.length > 0);
+        await markCompanyChecked(db, company.id, opts.now ?? Date.now(), kept.length > 0);
       } catch (err) {
         const msg = errorMessage(err);
-        result.errors.push(msg.startsWith(`${c.slug}:`) ? msg : `${c.slug}: ${msg}`);
+        result.errors.push(msg.startsWith(`${company.slug}:`) ? msg : `${company.slug}: ${msg}`);
       }
     }
   };
-  await Promise.all(Array.from({ length: opts.concurrency ?? 5 }, worker));
+  await Promise.all(Array.from({ length: COMPANY_FETCH_CONCURRENCY }, drainQueue));
 
   await recordRun(db, result, startedAt, opts.now ?? Date.now());
   return result;

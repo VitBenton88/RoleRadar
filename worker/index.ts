@@ -11,7 +11,7 @@ import { scorePending } from "@/lib/pipeline/score";
 import { seedCompanies, type SeedCompany } from "@/lib/repo/companies";
 import { EVENT_RETENTION_DAYS, pruneEvents, recordHeartbeat } from "@/lib/repo/events";
 import { latestRuns, pruneRuns, RUN_RETENTION_DAYS } from "@/lib/repo/runs";
-import { getSourceSettings, isSourceEnabled } from "@/lib/repo/settings";
+import { getSourceSettings, isSourceEnabled, type SourceSetting } from "@/lib/repo/settings";
 import { isDue, SOURCE_SCHEDULES } from "@/lib/schedule";
 import { createJsearch } from "@/lib/sources/jsearch";
 import { createUsajobs } from "@/lib/sources/usajobs";
@@ -45,10 +45,10 @@ async function afterRun(result: RunResult): Promise<void> {
   log(`${result.source}: fetched=${result.fetched} kept=${result.kept} new=${result.inserted}${errs}`);
   await record(...describeRun(result));
 
-  const s = await scorePending(db, undefined, {
+  const scoreResult = await scorePending(db, undefined, {
     onError: (id, err) => log(`score job ${id} failed:`, errorMessage(err).slice(0, 160)),
   });
-  const entry = describeScore(s);
+  const entry = describeScore(scoreResult);
   if (entry) {
     log(entry.message);
     await record(entry);
@@ -134,14 +134,17 @@ async function main() {
   schedule("30 3 * * *", () => void backup());
 
   for (const { cron, sources } of SOURCE_SCHEDULES) schedule(cron, () => void runMany(sources));
-  const switches: Record<string, { enabled: boolean } | undefined> = await getSourceSettings(db);
+  const switches: Record<string, SourceSetting | undefined> = await getSourceSettings(db);
   const label = (n: string) => (switches[n]?.enabled === false ? `${n} (off)` : n);
   log("scheduled (as of start):", SOURCE_SCHEDULES.map((s) => `${s.sources.map(label).join(",")} @ ${s.cron}`).join(" | "));
   // Initial sweep on start. Quota-limited sources only run if overdue (e.g. the Mac slept through 8am).
   const lastRun = new Map((await latestRuns(db)).map((r) => [r.source, r.startedAt]));
   const now = Date.now();
   await runMany(
-    runner.names.filter((n) => !QUOTA_SOURCES.has(n) || isDue(lastRun.get(n) ?? null, now, QUOTA_SOURCES.get(n)!)),
+    runner.names.filter((n) => {
+      const hours = QUOTA_SOURCES.get(n);
+      return hours === undefined || isDue(lastRun.get(n) ?? null, now, hours);
+    }),
   );
 }
 

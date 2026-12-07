@@ -49,7 +49,11 @@ export async function latestRuns(db: Db): Promise<Run[]> {
     .from(runs)
     .innerJoin(latest, and(eq(runs.source, latest.source), eq(runs.startedAt, latest.at)));
   const bySource = new Map<string, Run>();
-  for (const { run } of rows) if ((bySource.get(run.source)?.id ?? -1) < run.id) bySource.set(run.source, run);
+  for (const { run } of rows) {
+    // Two runs of a source can share a start time: keep the later one (higher id).
+    const kept = bySource.get(run.source);
+    if (!kept || kept.id < run.id) bySource.set(run.source, run);
+  }
   return [...bySource.values()];
 }
 

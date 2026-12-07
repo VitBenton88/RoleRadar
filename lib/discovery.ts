@@ -21,7 +21,11 @@ export function parseAtsUrl(url: string): { ats: AtsName; slug: string } | null 
   }
   if (host === "jobs.lever.co") return pick("lever", first);
   if (host === "jobs.ashbyhq.com") return pick("ashby", first);
-  if (host === "apply.workable.com") return first === "j" ? null : second === "j" || !second ? pick("workable", first) : null;
+  if (host === "apply.workable.com") {
+    // apply.workable.com/<slug> or /<slug>/j/<id>; a bare /j/<id> link names no company.
+    if (first === "j") return null;
+    return !second || second === "j" ? pick("workable", first) : null;
+  }
   return null;
 }
 
