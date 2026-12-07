@@ -27,6 +27,8 @@ It runs entirely on your machine. There's no hosted service and no account, and 
 | JSearch (Google for Jobs via RapidAPI) | LinkedIn, Indeed, ZipRecruiter, Glassdoor and more, from 5 searches | Daily, 8am |
 | USAJOBS (official API) | Federal IT jobs (series 2210): remote, and within 75 miles of Miami. Off until you turn on Government jobs in Settings | Daily, 7am |
 
+Every source has its own switch in **Settings → Job sources**. All are on by default except Government jobs. Turning one off stops it fetching from its next run; jobs it already found stay. Turning off a company board also stops RoleRadar closing that board's postings when they come down.
+
 **Filtering and scoring:**
 
 - **Titles** must look frontend, fullstack, UI, React, Vue or web, and not manager, staff, intern, mobile or QA. USAJOBS postings may also be "IT Specialist (APPSW)", the federal title for software developers (not supervisory).
@@ -96,7 +98,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
 - **Applied**: a to-do-style record of every job you've marked applied, with the date, most recently applied first, 20 to a page. Search by title or company. Press **Applied** again to undo.
 - **Activity**: what the worker did, grouped by day (runs, scoring, problems). Kept for 30 days.
 - **Profile**: your details and resume PDF, used for fit scoring. Scoring stays off until a resume is uploaded.
-- **Settings**: Job sources, with the Government jobs toggle (off by default).
+- **Settings**: Job sources, one switch per source, grouped into company boards and job boards. All on by default except Government jobs. A source that's off doesn't show under "Sources needing attention".
 - **On phones**, the nav links move into a menu button in the header.
 - **Keyboard** (dashboard and Jobs):
 

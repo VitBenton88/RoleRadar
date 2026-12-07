@@ -4,7 +4,7 @@ import { getDashboard } from "@/lib/repo/dashboard";
 import { listJobs, setJobStatus, upsertJobs } from "@/lib/repo/jobs";
 import { saveProfile } from "@/lib/repo/profile";
 import { recordRun } from "@/lib/repo/runs";
-import { GOV_JOBS_KEY, setBoolSetting, setGovJobsEnabled } from "@/lib/repo/settings";
+import { GOV_JOBS_KEY, setBoolSetting, setSourceEnabled } from "@/lib/repo/settings";
 import { testDb } from "../helpers/db";
 
 const T = 1_000_000;
@@ -217,10 +217,28 @@ describe("getDashboard", () => {
     expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["hn", "usajobs"]);
   });
 
+  it("leaves any source out of sourceHealth while it's off, and its runs from before it was turned back on", async () => {
+    const db = await testDb();
+    await recordRun(db, { source: "remotive", fetched: 0, kept: 0, inserted: 0, closed: 0, errors: ["boom"] }, 1, 2);
+    await recordRun(db, { source: "hn", fetched: 1, kept: 1, inserted: 0, closed: 0, errors: [] }, 3, 4);
+    await setSourceEnabled(db, "remotive", false, 5);
+    expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["hn"]);
+    await setSourceEnabled(db, "remotive", true, 10);
+    expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["hn"]);
+    await recordRun(db, { source: "remotive", fetched: 3, kept: 1, inserted: 1, closed: 0, errors: [] }, 20, 21);
+    expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["hn", "remotive"]);
+  });
+
+  it("keeps runs from a source that has no toggle", async () => {
+    const db = await testDb();
+    await recordRun(db, { source: "legacy", fetched: 0, kept: 0, inserted: 0, closed: 0, errors: [] }, 1, 2);
+    expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["legacy"]);
+  });
+
   it("hides a usajobs run from before government jobs were turned on, until a new run", async () => {
     const db = await testDb();
     await recordRun(db, { source: "usajobs", fetched: 0, kept: 0, inserted: 0, closed: 0, errors: ["no key"] }, 1, 2);
-    await setGovJobsEnabled(db, true, 10);
+    await setSourceEnabled(db, "usajobs", true, 10);
     expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual([]);
     await recordRun(db, { source: "usajobs", fetched: 3, kept: 1, inserted: 1, closed: 0, errors: [] }, 20, 21);
     expect((await getDashboard(db, T)).sourceHealth.map((h) => h.source)).toEqual(["usajobs"]);

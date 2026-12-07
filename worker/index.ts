@@ -11,7 +11,7 @@ import { scorePending } from "@/lib/pipeline/score";
 import { seedCompanies, type SeedCompany } from "@/lib/repo/companies";
 import { pruneEvents, recordHeartbeat } from "@/lib/repo/events";
 import { latestRuns, pruneRuns, RUN_RETENTION_DAYS } from "@/lib/repo/runs";
-import { GOV_SOURCE, isGovJobsEnabled } from "@/lib/repo/settings";
+import { getSourceSettings, isSourceEnabled } from "@/lib/repo/settings";
 import { isDue, SOURCE_SCHEDULES } from "@/lib/schedule";
 import { createJsearch } from "@/lib/sources/jsearch";
 import { createUsajobs } from "@/lib/sources/usajobs";
@@ -71,8 +71,8 @@ async function main() {
       createUsajobs({ apiKey: process.env.USAJOBS_API_KEY, email: process.env.USAJOBS_EMAIL }),
     ],
     afterRun,
-    // Read on every run, so the Settings toggle applies without restarting the worker.
-    isEnabled: async (name) => name !== GOV_SOURCE || (await isGovJobsEnabled(db)),
+    // Read on every run, so a Settings switch applies without restarting the worker.
+    isEnabled: (name) => isSourceEnabled(db, name),
   });
 
   /** `explicit`: the user named this source on the command line, so say why it didn't run. */
@@ -83,7 +83,7 @@ async function main() {
         await record({ kind: "problem", level: "error", source: name, message: `Run crashed: ${String(err).slice(0, 300)}` });
       });
       if (r === "skipped") log(`${name}: previous run still going, skipped`);
-      if (r === "disabled" && explicit) log(`${name}: off in Settings → Government jobs`);
+      if (r === "disabled" && explicit) log(`${name}: off in Settings → Job sources`);
     }
   };
 
@@ -134,9 +134,9 @@ async function main() {
   schedule("30 3 * * *", () => void backup());
 
   for (const { cron, sources } of SOURCE_SCHEDULES) schedule(cron, () => void runMany(sources));
-  const govJobs = await isGovJobsEnabled(db);
-  const shown = SOURCE_SCHEDULES.map((s) => ({ ...s, sources: s.sources.filter((n) => govJobs || n !== GOV_SOURCE) }));
-  log("scheduled:", shown.filter((s) => s.sources.length).map((s) => `${s.sources.join(",")} @ ${s.cron}`).join(" | "));
+  const switches: Record<string, { enabled: boolean } | undefined> = await getSourceSettings(db);
+  const label = (n: string) => (switches[n]?.enabled === false ? `${n} (off)` : n);
+  log("scheduled (as of start):", SOURCE_SCHEDULES.map((s) => `${s.sources.map(label).join(",")} @ ${s.cron}`).join(" | "));
   // Initial sweep on start. Quota-limited sources only run if overdue (e.g. the Mac slept through 8am).
   const lastRun = new Map((await latestRuns(db)).map((r) => [r.source, r.startedAt]));
   const now = Date.now();

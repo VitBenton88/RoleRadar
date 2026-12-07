@@ -15,8 +15,13 @@ describe("PUT /api/settings", () => {
     expect(await res.json()).toEqual({ error: "Invalid JSON" });
   });
 
-  it("answers 400 to a non-boolean, a missing field or an extra key", async () => {
-    for (const body of [{ govJobsEnabled: "yes" }, {}, { govJobsEnabled: true, other: 1 }]) {
+  it("answers 400 to an unknown source, a non-boolean, a missing field or an extra key", async () => {
+    for (const body of [
+      { source: "monster", enabled: true },
+      { source: "remotive", enabled: "yes" },
+      {},
+      { source: "remotive", enabled: true, other: 1 },
+    ]) {
       expect((await put(JSON.stringify(body))).status).toBe(400);
     }
   });

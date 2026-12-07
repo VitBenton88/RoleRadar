@@ -8,7 +8,7 @@ import { workerStatus } from "./events";
 import { countJobs, listJobs, type JobRow } from "./jobs";
 import { getProfile } from "./profile";
 import { latestRuns } from "./runs";
-import { getGovJobs, GOV_SOURCE } from "./settings";
+import { getSourceSettings } from "./settings";
 
 export const TOP_MATCH_MIN = 75;
 /** The New list shows this many jobs a page. */
@@ -45,7 +45,7 @@ export async function getDashboard(
   const visible = and(ne(jobs.locClass, "reject"), notInArray(jobs.status, ["dismissed", "closed"]));
   const fresh = { postedSince: freshSince(now) };
 
-  const [newTotal, unreadCount, topMatches, queued, profile, runs, [unscored], [scoredToday], worker, govJobs] = await Promise.all([
+  const [newTotal, unreadCount, topMatches, queued, profile, runs, [unscored], [scoredToday], worker, sourceSettings] = await Promise.all([
     countJobs(db, { ...fresh, status: ["new", "seen"] }),
     countJobs(db, { ...fresh, status: "new" }),
     listJobs(db, {
@@ -64,7 +64,7 @@ export async function getDashboard(
       .where(and(visible, isNull(scores.jobId), gte(postedOrSeen, freshSince(now)))),
     db.select({ n: count() }).from(scores).where(gte(scores.createdAt, startOfToday)),
     workerStatus(db, now),
-    getGovJobs(db),
+    getSourceSettings(db),
   ]);
 
   // The page depends on the total, so it's fetched after the counts.
@@ -81,8 +81,12 @@ export async function getDashboard(
     queued,
     counts: { unscored: unscored.n, scoredToday: scoredToday.n },
     sourceHealth: runs
-      // USAJOBS while it's off, or a run from before it was turned on, says nothing about it now; don't flag it.
-      .filter((r) => r.source !== GOV_SOURCE || (govJobs.enabled && r.startedAt >= (govJobs.since ?? 0)))
+      // A source while it's off, or a run from before it was turned back on, says nothing about it now; don't flag it.
+      // A run from a source without a switch always counts.
+      .filter((r) => {
+        const s = (sourceSettings as Record<string, { enabled: boolean; since: number | null } | undefined>)[r.source];
+        return !s || (s.enabled && r.startedAt >= (s.since ?? 0));
+      })
       .map((r) => ({ source: r.source, lastRunAt: r.startedAt, ok: r.ok, error: r.error }))
       .sort((a, b) => a.source.localeCompare(b.source)),
     needsResume: !profile?.resumeText,

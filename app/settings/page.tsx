@@ -1,15 +1,19 @@
 import { Suspense } from "react";
 import { appDb } from "@/lib/db/app";
-import { isGovJobsEnabled } from "@/lib/repo/settings";
+import { getSourceSettings } from "@/lib/repo/settings";
+import { SOURCE_CATALOG } from "@/lib/source-catalog";
 import { SourcesCard } from "./sources-card";
 
 export const metadata = { title: "Settings · RoleRadar" };
 
 async function SettingsContent() {
-  const govJobs = await isGovJobsEnabled(await appDb());
+  const all = await getSourceSettings(await appDb());
+  const enabled = Object.fromEntries(Object.entries(all).map(([name, s]) => [name, s.enabled]));
   // Only which keys are missing reaches the page, never their values.
-  const missingKeys = ["USAJOBS_API_KEY", "USAJOBS_EMAIL"].filter((k) => !process.env[k]);
-  return <SourcesCard initialEnabled={govJobs} missingKeys={missingKeys} />;
+  const missingKeys = Object.fromEntries(
+    SOURCE_CATALOG.map((s) => [s.name, s.envKeys.filter((k) => !process.env[k])]),
+  );
+  return <SourcesCard enabled={enabled} missingKeys={missingKeys} />;
 }
 
 export default function SettingsPage() {
@@ -17,7 +21,7 @@ export default function SettingsPage() {
     <section className="space-y-8">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">Choose which optional job feeds run.</p>
+        <p className="text-sm text-muted-foreground">Choose which job feeds run.</p>
       </header>
       <Suspense fallback={<p className="text-sm text-muted-foreground">Loading settings…</p>}>
         <SettingsContent />
