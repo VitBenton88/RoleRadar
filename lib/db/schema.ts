@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { JobStatus } from "../statuses";
 
@@ -43,7 +44,13 @@ export const jobs = sqliteTable("jobs", {
   closedByUser: integer("closed_by_user", { mode: "boolean" }).notNull().default(false),
   /** Scoring attempts that failed on this job (not counting rate limits); see MAX_SCORE_FAILURES in lib/pipeline/score.ts. */
   scoreFailures: integer("score_failures").notNull().default(0),
-}, (t) => [index("jobs_company_status").on(t.companyId, t.status)]);
+}, (t) => [
+  index("jobs_company_status").on(t.companyId, t.status),
+  // Job lists, counts, the live snapshot and the scorer filter on status, location and freshness. Without this
+  // they read whole rows, each carrying a ~4.5 KB description. The expression must match `postedOrSeen` in
+  // lib/freshness.ts, or SQLite won't use it.
+  index("jobs_feed").on(t.status, t.locClass, sql`coalesce(${t.postedAt}, ${t.firstSeenAt})`),
+]);
 
 export const scores = sqliteTable("scores", {
   jobId: integer("job_id")

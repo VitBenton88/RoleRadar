@@ -32,7 +32,8 @@ export async function liveSnapshot(db: Db, now: number = Date.now()): Promise<Li
       .select({ id: jobs.id })
       .from(jobs)
       .where(and(eq(jobs.status, "new"), ne(jobs.locClass, "reject"), gte(postedOrSeen, freshSince(now))))
-      .orderBy(desc(jobs.id))
+      // `+id` stops SQLite from walking every row in id order to skip the sort; it uses jobs_feed instead.
+      .orderBy(desc(sql`+${jobs.id}`))
       .limit(NEW_IDS_LIMIT),
   ]);
 

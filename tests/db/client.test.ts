@@ -109,6 +109,25 @@ describe("indexes", () => {
     );
     expect(plan.map((p) => p.detail).join(" ")).toMatch(/jobs_company_status/);
   });
+
+  const planOf = async (query: ReturnType<typeof sql>) => {
+    const db = await testDb();
+    const plan = await db.all<{ detail: string }>(sql`EXPLAIN QUERY PLAN ${query}`);
+    return plan.map((p) => p.detail).join(" ");
+  };
+
+  it("the live snapshot finds fresh new jobs by index instead of reading every job", async () => {
+    // Same shape as liveSnapshot's newIds query (values bound, as drizzle sends them).
+    const plan = await planOf(sql`SELECT id FROM jobs WHERE status = ${"new"} AND loc_class <> ${"reject"}
+      AND coalesce(posted_at, first_seen_at) >= ${0} ORDER BY +id DESC LIMIT ${500}`);
+    expect(plan).toMatch(/USING INDEX jobs_feed/);
+  });
+
+  it("fresh job counts look up jobs by index instead of reading every job", async () => {
+    const plan = await planOf(sql`SELECT count(*) FROM jobs WHERE status IN (${"new"}, ${"seen"}) AND loc_class <> ${"reject"}
+      AND coalesce(posted_at, first_seen_at) >= ${0}`);
+    expect(plan).toMatch(/SEARCH jobs USING (COVERING )?INDEX jobs_feed/);
+  });
 });
 
 describe("maintainDb result", () => {
