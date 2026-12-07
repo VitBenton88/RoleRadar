@@ -31,12 +31,13 @@ export function offsetHours(name: string | undefined): number {
   return m[1] ? Number(m[1]) : 0;
 }
 
+const ALL_OUT_OF_QUOTA = "All Gemini models used up today's free quota (PerDay); resumes after midnight Pacific";
+
 /**
  * Tries models in order. Free-tier quotas are per model, so when one is overloaded or out of
  * today's quota, the next one usually still answers. Models out of daily quota are skipped
  * until midnight Pacific. `name` reports the model that answered last.
  */
-const ALL_OUT_OF_QUOTA = "All Gemini models used up today's free quota (PerDay); resumes after midnight Pacific";
 
 export function createFallbackLlm(models: Llm[], clock: () => number = Date.now): Llm {
   const outUntil = new Map<string, number>();

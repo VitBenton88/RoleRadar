@@ -1,9 +1,5 @@
 import { GOV_SOURCE } from "@/lib/gov";
 
-/**
- * Every job source, as Settings lists them, in display order. Pure data so the client Settings card can import it.
- * Descriptions say when each runs: keep them in step with SOURCE_SCHEDULES (lib/schedule.ts).
- */
 type SourceDef = {
   name: string;
   label: string;
@@ -25,6 +21,10 @@ const company = (name: string, label: string) =>
     envKeys: [],
   }) as const;
 
+/**
+ * Every job source, as Settings lists them, in display order. Pure data so the client Settings card can import it.
+ * Descriptions say when each runs: keep them in step with SOURCE_SCHEDULES (lib/schedule.ts).
+ */
 export const SOURCE_CATALOG = [
   company("greenhouse", "Greenhouse"),
   company("lever", "Lever"),

@@ -54,8 +54,8 @@ export function JobList({
   const rows = useRef<(HTMLLIElement | null)[]>([]);
   /** Jobs changed during this visit: they stay in the list even if fresh server data no longer includes them. */
   const touched = useRef(new Set<number>());
-  /** One save per job at a time (shared with every list on the page), so quick double toggles can't land out of order. */
   const undo = useUndo();
+  /** One save per job at a time (shared with every list on the page), so quick double toggles can't land out of order. */
   const saving = undo.saving;
   /** Undo can fire after this list is gone (e.g. its section emptied); then it must not touch state. */
   const alive = useRef(false);
@@ -282,7 +282,7 @@ export function JobList({
             aria-current={focused ? "true" : undefined}
             // mousemove, not mouseenter: a row scrolled under a resting pointer by j/k mustn't steal the highlight.
             onMouseMove={() => keyboard && focus !== i && setFocus(i)}
-            // Tabbing into a row (its checkbox, link or buttons) makes it the row the shortcuts act on.
+            // Tabbing into a row (its Applied button, link or other buttons) makes it the row the shortcuts act on.
             onFocus={() => keyboard && focus !== i && setFocus(i)}
             className={cn(
               "group flex items-center gap-3 py-3 transition-[color,background-color,box-shadow,opacity] duration-200 motion-reduce:transition-none sm:gap-4",

@@ -12,8 +12,8 @@ import { getProfile } from "@/lib/repo/profile";
 export type ScoreResult = {
   scored: number;
   /**
-   * busy: another pass is running. rate_limited (429) / unavailable (503, model overloaded):
-   * the batch stopped early and the rest are retried next cycle.
+   * busy: another pass is running. rate_limited (429) / unavailable (503, model overloaded) / daily_quota
+   * (every model is out of today's free quota): the batch stopped early and the rest are retried next cycle.
    */
   skipped: "no_resume" | "no_llm" | "busy" | "rate_limited" | "unavailable" | "daily_quota" | null;
   failed: number;

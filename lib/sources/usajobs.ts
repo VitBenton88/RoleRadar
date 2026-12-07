@@ -8,8 +8,8 @@ const ENDPOINT = "https://data.usajobs.gov/api/search";
 
 export type UsajobsQuery = { label: string; params: Record<string, string>; remote: boolean };
 
-/** 2210 is the IT Management series, where federal developer jobs ("IT Specialist (APPSW)") are posted. */
 const PAGE_SIZE = 500; // the API's maximum
+/** 2210 is the IT Management series, where federal developer jobs ("IT Specialist (APPSW)") are posted. */
 const COMMON = { JobCategoryCode: "2210", DatePosted: "14", ResultsPerPage: String(PAGE_SIZE), Fields: "Full" };
 /** A search with more results than this many pages is cut short (1,500 postings is far beyond a normal 14 days). */
 const MAX_PAGES = 3;
