@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, ExternalLink } from "lucide-react";
+import { Check, ExternalLink, Maximize2, MoreHorizontal } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { GovChip } from "@/components/gov-chip";
 import { LocChip } from "@/components/loc-chip";
@@ -10,6 +10,7 @@ import { PriorityChip } from "@/components/priority-chip";
 import { ScoreBadge } from "@/components/score-badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { JobListItem, JobPreview } from "@/lib/repo/jobs";
 import { formatDateTime, timeAgo } from "@/lib/format";
 import { isGovJob } from "@/lib/gov";
@@ -76,7 +77,16 @@ export function JobPreviewDialog({
 function PreviewHeader({ job, now }: { job: JobListItem; now: number }) {
   const priority = isPriorityJob(job, now);
   return (
-    <div className="flex shrink-0 items-start gap-3 border-b border-border/60 p-4 pr-12">
+    <div className="flex shrink-0 items-start gap-3 border-b border-border/60 p-4 pr-20">
+      {/* Beside the dialog's close button (top-2 right-2). */}
+      <Link
+        href={`/jobs/${job.id}`}
+        aria-label="Full details"
+        title="Full details"
+        className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "absolute top-2 right-10 text-muted-foreground" })}
+      >
+        <Maximize2 />
+      </Link>
       <ScoreBadge score={job.score} />
       <div className="min-w-0 flex-1">
         <DialogTitle className="text-base leading-snug font-semibold">{job.title}</DialogTitle>
@@ -185,33 +195,37 @@ function Bullets({ items }: { items: string[] }) {
   );
 }
 
-/** Full details (and the rare Closed) on the left; the actions on the right, the posting last as the primary one. */
+/**
+ * Two groups: the "not this one" actions on the left (Dismiss, and Closed behind ⋯ since it's rare), the positive
+ * ones on the right, the posting last as the primary one. On phones the posting gets its own full-width row.
+ */
 function PreviewFooter({ job, actions }: { job: JobListItem; actions: PreviewActions }) {
   const applied = job.status === "applied";
   return (
-    <div className="flex shrink-0 flex-col gap-3 border-t border-border/60 bg-muted/40 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-1">
-        <Link href={`/jobs/${job.id}`} className={buttonVariants({ variant: "link", size: "sm", className: "px-1" })}>
-          Full details
-          <ArrowRight data-icon="inline-end" />
-        </Link>
-        {canMarkClosed(job.status) && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-muted-foreground"
-            aria-label={`Mark ${job.title}'s posting closed`}
-            title="The posting is gone"
-            onClick={actions.onClosed}
-          >
-            Closed
-          </Button>
-        )}
-      </div>
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+    <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-border/60 bg-muted/40 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="flex min-w-0 items-center gap-1">
         {job.status !== "dismissed" && (
           <Button size="sm" variant="ghost" aria-label={`Dismiss ${job.title}`} onClick={actions.onDismiss}>
             Dismiss
+          </Button>
+        )}
+        {canMarkClosed(job.status) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button size="icon-sm" variant="ghost" aria-label="More actions" title="More actions" className="text-muted-foreground" />}
+            >
+              <MoreHorizontal />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" side="top" className="w-auto">
+              <DropdownMenuItem onClick={actions.onClosed}>Mark posting closed</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+        {job.status !== "queued" && !applied && (
+          <Button size="sm" variant="outline" aria-label={`Queue ${job.title}`} onClick={actions.onQueue}>
+            Queue
           </Button>
         )}
         <Button
@@ -224,21 +238,16 @@ function PreviewFooter({ job, actions }: { job: JobListItem; actions: PreviewAct
           <Check data-icon="inline-start" />
           {applied ? "Applied" : "Mark applied"}
         </Button>
-        {job.status !== "queued" && !applied && (
-          <Button size="sm" variant="outline" aria-label={`Queue ${job.title}`} onClick={actions.onQueue}>
-            Queue
-          </Button>
-        )}
-        <a
-          href={job.applyUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={buttonVariants({ size: "sm", className: "col-span-2" })}
-        >
-          Open posting
-          <ExternalLink data-icon="inline-end" />
-        </a>
       </div>
+      <a
+        href={job.applyUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={buttonVariants({ size: "sm", className: "order-last w-full sm:order-none sm:w-auto" })}
+      >
+        Open posting
+        <ExternalLink data-icon="inline-end" />
+      </a>
     </div>
   );
 }

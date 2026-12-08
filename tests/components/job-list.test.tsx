@@ -115,6 +115,23 @@ describe("JobList preview", () => {
     expect(patchStatus).not.toHaveBeenCalled();
   });
 
+  it("marks the posting closed from the More actions menu", async () => {
+    await openPreview([job(1), job(2)], 1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    });
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Mark posting closed" }));
+    });
+    expect(patchStatus).toHaveBeenCalledWith(1, "closed");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("offers no More actions menu for an applied job, which can't be closed", async () => {
+    await openPreview([{ ...job(1), status: "applied", appliedAt: NOW }], 1);
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  });
+
   it("says so when the preview can't be loaded", async () => {
     render(<JobList jobs={[job(1)]} now={NOW} empty="None" />);
     vi.mocked(fetchPreview).mockResolvedValue(null);
