@@ -153,3 +153,17 @@ export function tidyDescription(text: string): string {
   });
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+
+/**
+ * The start of a description for a preview: tidied, then cut to at most `max` characters (the "…" included) at a
+ * paragraph break if one falls in the last third, otherwise at a word boundary.
+ */
+export function excerpt(text: string, max = 800): { text: string; truncated: boolean } {
+  const tidy = tidyDescription(text);
+  if (tidy.length <= max) return { text: tidy, truncated: false };
+  const head = tidy.slice(0, max - 1);
+  const para = head.lastIndexOf("\n\n");
+  const word = head.search(/\s\S*$/);
+  const cut = para >= (max * 2) / 3 ? para : word > 0 ? word : head.length;
+  return { text: `${head.slice(0, cut).trimEnd()}…`, truncated: true };
+}

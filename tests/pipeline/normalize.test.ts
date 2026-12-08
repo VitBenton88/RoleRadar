@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedupeHash, fixMojibake, htmlToBlocks, htmlToText, normalizeCompany, tidyDescription } from "@/lib/pipeline/normalize";
+import { dedupeHash, excerpt, fixMojibake, htmlToBlocks, htmlToText, normalizeCompany, tidyDescription } from "@/lib/pipeline/normalize";
 
 describe("dedupeHash", () => {
   it("ignores case, padding, whitespace and Sr./Senior", () => {
@@ -89,5 +89,28 @@ describe("tidyDescription", () => {
 
   it("leaves ordinary paragraphs alone apart from extra blank lines", () => {
     expect(tidyDescription("  First para.\r\n\r\nSecond para.  ")).toBe("First para.\n\nSecond para.");
+  });
+});
+
+describe("excerpt", () => {
+  it("leaves short text whole, tidied", () => {
+    expect(excerpt("•\n\nBuild UIs.", 800)).toEqual({ text: "• Build UIs.", truncated: false });
+  });
+
+  it("cuts at a word boundary and stays within max, ellipsis included", () => {
+    const { text, truncated } = excerpt("alpha beta gamma delta", 13);
+    expect(truncated).toBe(true);
+    expect(text).toBe("alpha beta…");
+    expect(text.length).toBeLessThanOrEqual(13);
+  });
+
+  it("prefers ending at a paragraph break near the limit", () => {
+    const para = "First paragraph of text here.";
+    const { text } = excerpt(`${para}\n\nSecond paragraph that runs long`, para.length + 12);
+    expect(text).toBe(`${para}…`);
+  });
+
+  it("returns empty text for an empty description", () => {
+    expect(excerpt("", 800)).toEqual({ text: "", truncated: false });
   });
 });

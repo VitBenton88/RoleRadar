@@ -1,8 +1,16 @@
 import { appDb } from "@/lib/db/app";
-import { closeJob, markSeen, parseJobId, restoreJobStatus, setJobStatus } from "@/lib/repo/jobs";
+import { closeJob, getJobPreview, markSeen, parseJobId, restoreJobStatus, setJobStatus } from "@/lib/repo/jobs";
 import { parseStatusPatch } from "@/lib/statuses";
 
 const notFound = () => Response.json({ error: "Not found" }, { status: 404 });
+
+/** A job's preview for the list's Preview dialog. Never cached: scoring can change it at any time. */
+export async function GET(_req: Request, ctx: RouteContext<"/api/jobs/[id]">) {
+  const id = parseJobId((await ctx.params).id);
+  if (id === null) return Response.json({ error: "Invalid id" }, { status: 400 });
+  const preview = await getJobPreview(await appDb(), id);
+  return preview ? Response.json(preview, { headers: { "Cache-Control": "no-store" } }) : notFound();
+}
 
 export async function PATCH(req: Request, ctx: RouteContext<"/api/jobs/[id]">) {
   const id = parseJobId((await ctx.params).id);

@@ -86,6 +86,7 @@ Without `GEMINI_API_KEY`, jobs are still found but not scored. Without `RAPIDAPI
   - **Queued to apply**, with Mark applied, Remove and Closed buttons.
   - **Top matches**: scored 85+ shown in green, 75+ listed, posted in the last 14 days.
   - A **Mark applied** button on every job (just the box on phones). Once pressed it reads **Applied**, and the job stays in the list for a few seconds (long enough to undo), then leaves lists that don't show applied jobs.
+  - A **Preview** button (eye icon) on every job, in every list, opens a quick look without leaving the page: the fit reasons and red flags, the start of the description, and buttons to queue, mark applied, dismiss, close or open the posting. **Full details** goes to the job page. Like opening a job, previewing marks it read.
   - A **Fresh match** chip marks jobs scored 85+ and posted in the last 24 hours. Fresh matches in South Florida also get a violet edge and stand out as top priority.
   - **Unread** (blue, with a bold title) or **Read** shows whether you've opened a job yet.
   - A **Gov** chip marks government jobs: anything from USAJOBS, or with an apply link on a .gov/.mil site, GovernmentJobs.com or Florida's People First.

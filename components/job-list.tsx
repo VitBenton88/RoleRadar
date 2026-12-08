@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useRef, useState } from "react";
-import { Check, ExternalLink } from "lucide-react";
+import { Check, ExternalLink, Eye } from "lucide-react";
 import { FreshMatchChip } from "@/components/fresh-match-chip";
 import { GovChip } from "@/components/gov-chip";
+import { JobPreviewDialog, type PreviewCache } from "@/components/job-preview";
 import { LocChip } from "@/components/loc-chip";
 import { PriorityChip } from "@/components/priority-chip";
 import { SCORE_COL, ScoreBadge } from "@/components/score-badge";
@@ -82,6 +83,12 @@ export function JobList({
   const [ringId, setRingId] = useState<number | null>(null);
   const ringTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const settling = useSettleRemoval({ serverJobs: lastInitial, rows, touched, setJobs, setFocus });
+  /** The job whose preview dialog is open. */
+  const [previewId, setPreviewId] = useState<number | null>(null);
+  const previewJob = jobs.find((j) => j.id === previewId) ?? null;
+  /** The Preview button that opened the dialog, for focus to go back to. */
+  const previewButton = useRef<HTMLButtonElement | null>(null);
+  const [previewCache] = useState<PreviewCache>(() => new Map());
 
   useEffect(() => {
     alive.current = true;
@@ -97,6 +104,8 @@ export function JobList({
     setLastInitial(initial);
     setJobs((local) => mergeFromServer(local, initial, touched.current));
   }
+  // A previewed job that left the list closes its dialog, so an undo that brings the row back doesn't reopen it.
+  if (previewId !== null && !previewJob) setPreviewId(null);
 
   /**
    * Apply a status change optimistically; undo just this job if the server didn't save it.
@@ -158,6 +167,30 @@ export function JobList({
     if (canMarkClosed(job.status)) void change(job, "closed");
   }
 
+  /** Open a job's preview. Like opening its page, that marks a new job read. */
+  function preview(job: JobListItem, i: number, button: HTMLButtonElement) {
+    previewButton.current = button;
+    // Kept in the list while you look at it, even if a refresh no longer lists it.
+    touched.current.add(job.id);
+    if (keyboard) setFocus(i);
+    setPreviewId(job.id);
+    if (opensForward(job.status, "seen")) void change(job, "seen", { implicit: true });
+  }
+
+  /** Close the dialog first, then act: the undo toast must not sit behind a modal dialog. */
+  function fromPreview(act: (job: JobListItem) => void) {
+    const job = previewJob;
+    setPreviewId(null);
+    if (job) act(job);
+  }
+
+  /** Back to the Preview button if its row is still listed, else the row the shortcuts act on, else the default. */
+  function previewFinalFocus(): HTMLElement | boolean {
+    const button = previewButton.current;
+    if (button?.isConnected) return button;
+    return rowLink(rows.current[clampFocus(focus, jobs.length)]) ?? true;
+  }
+
   /** Move keyboard focus to row `i`'s title link, so screen readers announce the job, and scroll it into view. */
   function focusRow(i: number) {
     const row = rows.current[i];
@@ -172,7 +205,8 @@ export function JobList({
     if (i < 0) return;
     // Claimed inside the frame: if this effect re-runs first, the cancelled frame hasn't used up the claim.
     const frame = requestAnimationFrame(() => {
-      if (!undo.claimFlash(flash.token)) return;
+      // Not while a dialog holds the focus: the list behind it is inert.
+      if (previewId !== null || !undo.claimFlash(flash.token)) return;
       if (keyboard) setFocus(i);
       setRingId(flash.jobId);
       focusRow(i);
@@ -180,12 +214,13 @@ export function JobList({
       ringTimer.current = setTimeout(() => setRingId((id) => (id === flash.jobId ? null : id)), RING_MS);
     });
     return () => cancelAnimationFrame(frame);
-  }, [undo, flash, jobs, keyboard]);
+  }, [undo, flash, jobs, keyboard, previewId]);
 
   // No dependency array on purpose: the handler uses the latest jobs, focus and change(), so it's re-attached
   // after each render instead of keeping refs in sync. Adding a listener is cheap.
   useEffect(() => {
-    if (!keyboard) return;
+    // While a preview is open, its dialog has the keyboard.
+    if (!keyboard || previewId !== null) return;
     const onKey = (e: KeyboardEvent) => {
       // Holding a key would otherwise dismiss job after job, or open tab after tab.
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
@@ -285,6 +320,16 @@ export function JobList({
             ) : (
               <AppliedButton applied={job.status === "applied"} title={job.title} onToggle={() => toggleApplied(job)} />
             )}
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={`Preview ${job.title}`}
+              title="Preview"
+              onClick={(e) => preview(job, i, e.currentTarget)}
+              className="relative inline-flex shrink-0 rounded-md p-2 text-muted-foreground transition-colors after:absolute after:-inset-1 after:content-[''] hover:bg-muted hover:text-foreground"
+            >
+              <Eye className="size-4" />
+            </button>
             <a
               href={job.applyUrl}
               target="_blank"
@@ -299,6 +344,19 @@ export function JobList({
         );
       })}
     </ul>
+    <JobPreviewDialog
+      job={previewJob}
+      now={now}
+      cache={previewCache}
+      onClose={() => setPreviewId(null)}
+      finalFocus={previewFinalFocus}
+      actions={{
+        onQueue: () => fromPreview((job) => void change(job, "queued")),
+        onToggleApplied: () => fromPreview(toggleApplied),
+        onDismiss: () => fromPreview(dismiss),
+        onClosed: () => fromPreview(markClosed),
+      }}
+    />
     </>
   );
 }

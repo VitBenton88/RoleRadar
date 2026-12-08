@@ -3,7 +3,7 @@ import type { Db } from "@/lib/db/client";
 import { jobs, scores, type Job, type LocClass } from "@/lib/db/schema";
 import { freshSince, postedOrSeen } from "@/lib/freshness";
 import { HIDDEN_STATUSES, NEW_LIST_STATUSES, type JobStatus, type PatchableStatus, type RestorableStatus } from "@/lib/statuses";
-import { dedupeHash, type ClassifiedJob } from "@/lib/pipeline/normalize";
+import { dedupeHash, excerpt, type ClassifiedJob } from "@/lib/pipeline/normalize";
 
 export type JobWithScore = Job & {
   score: number | null;
@@ -215,6 +215,29 @@ export async function getJob(db: Db, id: number): Promise<JobWithScore | null> {
     .leftJoin(scores, eq(scores.jobId, jobs.id))
     .where(eq(jobs.id, id));
   return (row as JobWithScore | undefined) ?? null;
+}
+
+/**
+ * What a list row lacks for its preview: the start of the description and the fit notes (null until scored).
+ * Plain JSON, sent by GET /api/jobs/[id].
+ */
+export type JobPreview = {
+  id: number;
+  excerpt: string;
+  truncated: boolean;
+  reasons: string[] | null;
+  redFlags: string[] | null;
+};
+
+export async function getJobPreview(db: Db, id: number): Promise<JobPreview | null> {
+  const [row] = await db
+    .select({ description: jobs.description, reasons: scores.reasons, redFlags: scores.redFlags })
+    .from(jobs)
+    .leftJoin(scores, eq(scores.jobId, jobs.id))
+    .where(eq(jobs.id, id));
+  if (!row) return null;
+  const { text, truncated } = excerpt(row.description);
+  return { id, excerpt: text, truncated, reasons: row.reasons, redFlags: row.redFlags };
 }
 
 /** Applied keeps the first date you marked it; any other status clears the date. */

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { JobList } from "@/components/job-list";
-import { patchStatus } from "@/lib/job-status-client";
+import { fetchPreview, markSeen, patchStatus } from "@/lib/job-status-client";
 import type { JobListItem } from "@/lib/repo/jobs";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -17,6 +17,7 @@ vi.mock("@/lib/job-status-client", () => ({
   patchStatus: vi.fn(async () => true),
   markSeen: vi.fn(async () => true),
   restoreStatus: vi.fn(),
+  fetchPreview: vi.fn(),
 }));
 
 const NOW = Date.UTC(2026, 11, 1);
@@ -52,6 +53,7 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.mocked(fetchPreview).mockReset();
 });
 
 describe("JobList shortcuts", () => {
@@ -66,5 +68,59 @@ describe("JobList shortcuts", () => {
       fireEvent.keyDown(window, { key: "d" });
     });
     expect(patchStatus).toHaveBeenCalledWith(2, "dismissed");
+  });
+});
+
+describe("JobList preview", () => {
+  const preview = (id: number) => ({ id, excerpt: "Build UIs with React.", truncated: true, reasons: ["Strong React match"], redFlags: ["On-call"] });
+
+  async function openPreview(jobs: JobListItem[], id: number, keyboard = false) {
+    vi.mocked(fetchPreview).mockImplementation(async (n) => preview(n));
+    render(<JobList jobs={jobs} now={NOW} keyboard={keyboard} empty="None" />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: `Preview Job ${id}` }));
+    });
+    return screen.findByRole("dialog");
+  }
+
+  it("shows the fit notes and the start of the description without leaving the list", async () => {
+    const dialog = await openPreview([job(1), { ...job(2), score: 82 }], 2);
+    expect(dialog.textContent).toContain("Job 2");
+    await screen.findByText("Strong React match");
+    expect(screen.getByText("On-call")).toBeTruthy();
+    expect(screen.getByText("Build UIs with React.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /full details/i }).getAttribute("href")).toBe("/jobs/2");
+    expect(fetchPreview).toHaveBeenCalledWith(2, expect.any(AbortSignal));
+  });
+
+  it("marks a new job read when previewed", async () => {
+    await openPreview([{ ...job(1), status: "new" }], 1);
+    expect(markSeen).toHaveBeenCalledWith(1);
+  });
+
+  it("dismisses from the dialog and closes it", async () => {
+    await openPreview([job(1), job(2)], 1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Dismiss Job 1" }));
+    });
+    expect(patchStatus).toHaveBeenCalledWith(1, "dismissed");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps the list's shortcuts off while the dialog is open", async () => {
+    await openPreview([job(1), job(2)], 1, true);
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "d" });
+    });
+    expect(patchStatus).not.toHaveBeenCalled();
+  });
+
+  it("says so when the preview can't be loaded", async () => {
+    render(<JobList jobs={[job(1)]} now={NOW} empty="None" />);
+    vi.mocked(fetchPreview).mockResolvedValue(null);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Preview Job 1" }));
+    });
+    await screen.findByText(/couldn't load the preview/i);
   });
 });

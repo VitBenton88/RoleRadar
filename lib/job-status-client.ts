@@ -1,3 +1,4 @@
+import type { JobPreview } from "@/lib/repo/jobs";
 import type { PatchableStatus, RestorableStatus } from "@/lib/statuses";
 
 async function patch(id: number, body: unknown): Promise<Response | null> {
@@ -35,4 +36,17 @@ export async function restoreStatus(
   if (!res) return "failed";
   if (res.ok) return "ok";
   return res.status === 409 || res.status === 404 ? "conflict" : "failed";
+}
+
+/** A job's preview from the browser. Resolves null (never throws) if it couldn't be loaded or was aborted. */
+export async function fetchPreview(id: number, signal?: AbortSignal): Promise<JobPreview | null> {
+  try {
+    const res = await fetch(`/api/jobs/${id}`, { cache: "no-store", signal });
+    if (!res.ok) return null;
+    const json: unknown = await res.json();
+    const p = json as Partial<JobPreview> | null;
+    return typeof p?.excerpt === "string" && typeof p.truncated === "boolean" ? (p as JobPreview) : null;
+  } catch {
+    return null;
+  }
 }
