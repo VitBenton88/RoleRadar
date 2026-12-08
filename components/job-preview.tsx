@@ -77,7 +77,7 @@ export function JobPreviewDialog({
 function PreviewHeader({ job, now }: { job: JobListItem; now: number }) {
   const priority = isPriorityJob(job, now);
   return (
-    <div className="flex shrink-0 items-start gap-3 border-b border-border/60 p-4 pr-20">
+    <div className="flex shrink-0 items-start gap-3 border-b border-border/60 py-4 pr-20 pl-5 sm:pl-6">
       {/* Beside the dialog's close button (top-2 right-2). */}
       <Link
         href={`/jobs/${job.id}`}
@@ -130,7 +130,7 @@ function PreviewBody({ job, cache }: { job: JobListItem; cache: PreviewCache }) 
   }, [preview, job.id, key, cache]);
 
   return (
-    <div aria-busy={preview === null} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
+    <div aria-busy={preview === null} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
       {preview === null ? (
         <>
           <span className="sr-only">Loading preview…</span>
